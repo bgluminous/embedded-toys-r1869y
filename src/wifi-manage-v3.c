@@ -6,6 +6,13 @@
  * network (scan-only config) so the Web console can scan nearby SSIDs before
  * the first connection.
  *
+ * IPv4 addressing: ip_mode=dhcp (default) runs udhcpc; ip_mode=static
+ * configures ip/netmask/gateway/dns directly after association.  Before
+ * applying the static address an ARP probe checks whether another host
+ * already uses it; with conflict_fallback=1 (default) the supervisor then
+ * switches to DHCP for this run instead, otherwise it still forces the
+ * configured static IP.
+ *
  * Modes:
  *   wifi-manage                 supervisor loop (default)
  *   wifi-manage --check <cfg>   parse <cfg>, print result, exit 0/1
@@ -18,7 +25,10 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <linux/if_ether.h>
+#include <linux/if_packet.h>
 #include <net/if.h>
+#include <net/if_arp.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
@@ -384,6 +394,9 @@ static int fat_read_file(const char *img, const char *name11,
 /* ------------------------------------------------------------------ */
 /* WIFI.TXT parser                                                    */
 /* ------------------------------------------------------------------ */
+#define IP_MODE_DHCP   0
+#define IP_MODE_STATIC 1
+
 struct wifi_cfg {
     char ssid[80];
     int ssid_len;
@@ -392,6 +405,12 @@ struct wifi_cfg {
     int psk_hex;
     int hidden;
     char key_mgmt[40];
+    int ip_mode;             /* IP_MODE_DHCP (default) or IP_MODE_STATIC */
+    char ip[16];
+    char netmask[16];
+    char gateway[16];
+    char dns[160];           /* normalized space-separated IPv4 servers */
+    int conflict_fallback;   /* static conflict -> fall back to DHCP (default 1) */
 };
 
 static int hexval(int c)
@@ -402,12 +421,125 @@ static int hexval(int c)
     return -1;
 }
 
+/* Parse a strict dotted-quad IPv4 address into host byte order. */
+static int ipv4_aton(const char *s, uint32_t *out_host)
+{
+    struct in_addr a;
+    if (!s || !*s || inet_pton(AF_INET, s, &a) != 1) return -1;
+    if (out_host) *out_host = ntohl(a.s_addr);
+    return 0;
+}
+
+/* Valid contiguous netmask (not 0.0.0.0); returns host byte order mask. */
+static int ipv4_mask_host(const char *s, uint32_t *out_mask)
+{
+    uint32_t m;
+    if (ipv4_aton(s, &m) != 0 || m == 0) return -1;
+    uint32_t inv = ~m;
+    if (inv & (inv + 1)) return -1;
+    if (out_mask) *out_mask = m;
+    return 0;
+}
+
+/* Reject 0.0.0.0/8, loopback and multicast/reserved (224.0.0.0 and up). */
+static int ipv4_is_unicast(uint32_t ip)
+{
+    if ((ip >> 24) == 0 || (ip >> 24) == 127 || (ip >> 28) >= 0xE) return 0;
+    return 1;
+}
+
+static int validate_static_cfg(struct wifi_cfg *cfg, char *err, size_t errsz)
+{
+    uint32_t ip = 0, mask = 0, net = 0, bcast = 0;
+    if (!cfg->ip[0]) {
+        snprintf(err, errsz, "ip_mode=static requires ip");
+        return -1;
+    }
+    if (!cfg->netmask[0])
+        snprintf(cfg->netmask, sizeof(cfg->netmask), "255.255.255.0");
+    if (ipv4_aton(cfg->ip, &ip) != 0) {
+        snprintf(err, errsz, "invalid static ip");
+        return -1;
+    }
+    if (!ipv4_is_unicast(ip)) {
+        snprintf(err, errsz, "static ip must be a unicast address");
+        return -1;
+    }
+    if (ipv4_mask_host(cfg->netmask, &mask) != 0) {
+        snprintf(err, errsz, "invalid netmask");
+        return -1;
+    }
+    net = ip & mask;
+    bcast = net | ~mask;
+    if (mask != 0xFFFFFFFFu && (ip == net || ip == bcast)) {
+        snprintf(err, errsz, "static ip is network/broadcast address");
+        return -1;
+    }
+    if (cfg->gateway[0]) {
+        uint32_t gw = 0;
+        if (ipv4_aton(cfg->gateway, &gw) != 0) {
+            snprintf(err, errsz, "invalid gateway");
+            return -1;
+        }
+        if (!ipv4_is_unicast(gw)) {
+            snprintf(err, errsz, "gateway must be a unicast address");
+            return -1;
+        }
+        if (gw == ip) {
+            snprintf(err, errsz, "gateway must differ from ip");
+            return -1;
+        }
+        if ((gw & mask) != net) {
+            snprintf(err, errsz, "gateway not in same subnet");
+            return -1;
+        }
+    }
+    if (cfg->dns[0]) {
+        char tmp[sizeof(cfg->dns)];
+        char norm[sizeof(cfg->dns)];
+        size_t nlen = 0;
+        int count = 0;
+        snprintf(tmp, sizeof(tmp), "%s", cfg->dns);
+        norm[0] = 0;
+        char *save = NULL;
+        for (char *tok = strtok_r(tmp, " ,\t", &save); tok;
+             tok = strtok_r(NULL, " ,\t", &save)) {
+            uint32_t d = 0;
+            if (ipv4_aton(tok, &d) != 0 || !ipv4_is_unicast(d)) {
+                snprintf(err, errsz, "invalid dns server");
+                return -1;
+            }
+            if (++count > 8) {
+                snprintf(err, errsz, "too many dns servers (max 8)");
+                return -1;
+            }
+            size_t tl = strlen(tok);
+            if (nlen + (nlen ? 1 : 0) + tl + 1 > sizeof(norm)) {
+                snprintf(err, errsz, "dns list too long");
+                return -1;
+            }
+            if (nlen) norm[nlen++] = ' ';
+            memcpy(norm + nlen, tok, tl);
+            nlen += tl;
+            norm[nlen] = 0;
+        }
+        if (count == 0) {
+            snprintf(err, errsz, "invalid dns server");
+            return -1;
+        }
+        snprintf(cfg->dns, sizeof(cfg->dns), "%s", norm);
+    }
+    return 0;
+}
+
 /* returns 1 = valid configured, 0 = valid but unconfigured (no ssid),
  * -1 = invalid (err filled) */
 static int parse_cfg(const unsigned char *data, size_t len, struct wifi_cfg *cfg,
                      char *err, size_t errsz)
 {
     memset(cfg, 0, sizeof(*cfg));
+    cfg->ip_mode = IP_MODE_DHCP;
+    cfg->conflict_fallback = 1;
     char text[3072];
     size_t tlen = 0;
     const unsigned char *p = data;
@@ -498,6 +630,32 @@ static int parse_cfg(const unsigned char *data, size_t len, struct wifi_cfg *cfg
             }
             cfg->key_mgmt[vl] = 0;
             has_km = 1;
+        } else if (strcmp(klow, "ip_mode") == 0) {
+            if (strcasecmp(val, "dhcp") == 0 || strcasecmp(val, "auto") == 0)
+                cfg->ip_mode = IP_MODE_DHCP;
+            else if (strcasecmp(val, "static") == 0 || strcasecmp(val, "fixed") == 0)
+                cfg->ip_mode = IP_MODE_STATIC;
+            else { snprintf(err, errsz, "ip_mode must be dhcp or static"); return -1; }
+        } else if (strcmp(klow, "ip") == 0 || strcmp(klow, "static_ip") == 0) {
+            if (vl >= sizeof(cfg->ip)) { snprintf(err, errsz, "ip too long"); return -1; }
+            memcpy(cfg->ip, val, vl + 1);
+        } else if (strcmp(klow, "netmask") == 0 || strcmp(klow, "static_netmask") == 0) {
+            if (vl >= sizeof(cfg->netmask)) { snprintf(err, errsz, "netmask too long"); return -1; }
+            memcpy(cfg->netmask, val, vl + 1);
+        } else if (strcmp(klow, "gateway") == 0 || strcmp(klow, "static_gateway") == 0) {
+            if (vl >= sizeof(cfg->gateway)) { snprintf(err, errsz, "gateway too long"); return -1; }
+            memcpy(cfg->gateway, val, vl + 1);
+        } else if (strcmp(klow, "dns") == 0 || strcmp(klow, "static_dns") == 0) {
+            if (vl >= sizeof(cfg->dns)) { snprintf(err, errsz, "dns too long"); return -1; }
+            memcpy(cfg->dns, val, vl + 1);
+        } else if (strcmp(klow, "conflict_fallback") == 0) {
+            if (vl == 0 || strcmp(val, "0") == 0 || strcasecmp(val, "no") == 0 ||
+                strcasecmp(val, "false") == 0 || strcasecmp(val, "off") == 0)
+                cfg->conflict_fallback = 0;
+            else if (strcmp(val, "1") == 0 || strcasecmp(val, "yes") == 0 ||
+                     strcasecmp(val, "true") == 0 || strcasecmp(val, "on") == 0)
+                cfg->conflict_fallback = 1;
+            else { snprintf(err, errsz, "conflict_fallback must be 0 or 1"); return -1; }
         }
     }
 
@@ -551,6 +709,10 @@ static int parse_cfg(const unsigned char *data, size_t len, struct wifi_cfg *cfg
         else
             snprintf(cfg->key_mgmt, sizeof(cfg->key_mgmt), "WPA-PSK");
     }
+
+    if (cfg->ip_mode == IP_MODE_STATIC) {
+        if (validate_static_cfg(cfg, err, errsz) != 0) return -1;
+    }
     return 1;
 }
 
@@ -562,7 +724,13 @@ static int cfg_equal(const struct wifi_cfg *a, const struct wifi_cfg *b)
            memcmp(a->psk, b->psk, (size_t)a->psk_len) == 0 &&
            a->psk_hex == b->psk_hex &&
            a->hidden == b->hidden &&
-           strcmp(a->key_mgmt, b->key_mgmt) == 0;
+           strcmp(a->key_mgmt, b->key_mgmt) == 0 &&
+           a->ip_mode == b->ip_mode &&
+           strcmp(a->ip, b->ip) == 0 &&
+           strcmp(a->netmask, b->netmask) == 0 &&
+           strcmp(a->gateway, b->gateway) == 0 &&
+           strcmp(a->dns, b->dns) == 0 &&
+           a->conflict_fallback == b->conflict_fallback;
 }
 
 static void put_escaped(FILE *f, const char *s, size_t n)
@@ -786,6 +954,14 @@ static int g_have_cfg = 0;
 static struct wifi_cfg g_status_cfg;
 static pid_t g_wpa_pid = 0;
 static pid_t g_dhc_pid = 0;
+
+/* static IPv4 runtime state (single supervisor loop, read by status API) */
+#define STATIC_ST_WAIT             0
+#define STATIC_ST_APPLIED          1
+#define STATIC_ST_DHCP_FALLBACK    2
+#define STATIC_ST_APPLIED_CONFLICT 3
+static int g_static_state = STATIC_ST_WAIT;
+static int g_static_conflict = 0;
 
 static void scan_mon_close(void)
 {
@@ -1252,6 +1428,30 @@ static void ui_handle_status(int fd, int head_only)
     sb_puts(&b, ",\"config_key_mgmt\":");
     sb_json_str(&b, g_have_cfg ? g_status_cfg.key_mgmt : "");
     sb_printf(&b, ",\"config_hidden\":%s", (g_have_cfg && g_status_cfg.hidden) ? "true" : "false");
+    const char *ip_src = "";
+    if (g_have_cfg) {
+        if (g_status_cfg.ip_mode == IP_MODE_STATIC)
+            ip_src = (g_static_state == STATIC_ST_DHCP_FALLBACK) ? "dhcp-fallback" : "static";
+        else
+            ip_src = "dhcp";
+    }
+    sb_puts(&b, ",\"ip_mode\":");
+    sb_json_str(&b, (g_have_cfg && g_status_cfg.ip_mode == IP_MODE_STATIC) ? "static" : "dhcp");
+    sb_puts(&b, ",\"ip_source\":");
+    sb_json_str(&b, ip_src);
+    sb_puts(&b, ",\"static_ip\":");
+    sb_json_str(&b, g_have_cfg ? g_status_cfg.ip : "");
+    sb_puts(&b, ",\"static_netmask\":");
+    sb_json_str(&b, g_have_cfg ? g_status_cfg.netmask : "");
+    sb_puts(&b, ",\"static_gateway\":");
+    sb_json_str(&b, g_have_cfg ? g_status_cfg.gateway : "");
+    sb_puts(&b, ",\"static_dns\":");
+    sb_json_str(&b, g_have_cfg ? g_status_cfg.dns : "");
+    sb_printf(&b, ",\"conflict_fallback\":%s",
+              (g_have_cfg && g_status_cfg.conflict_fallback) ? "true" : "false");
+    sb_printf(&b, ",\"static_conflict\":%s,\"static_fallback_active\":%s",
+              g_static_conflict ? "true" : "false",
+              (g_static_state == STATIC_ST_DHCP_FALLBACK) ? "true" : "false");
     sb_puts(&b, ",\"iface\":");
     sb_json_str(&b, P_IFACE);
     sb_printf(&b, ",\"iface_exists\":%s,\"iface_up\":%s", iface_ok ? "true" : "false", ifup ? "true" : "false");
@@ -1571,6 +1771,230 @@ static void run_helper(const char *path, char *const argv[])
     while (waitpid(p, &st, 0) < 0 && errno == EINTR) { }
 }
 
+/* ------------------------------------------------------------------ */
+/* static IPv4 configuration + ARP conflict probe                     */
+/* ------------------------------------------------------------------ */
+static int iface_mac_get(unsigned char mac[6])
+{
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return -1;
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", P_IFACE);
+    int rc = ioctl(fd, SIOCGIFHWADDR, &ifr);
+    int e = errno;
+    close(fd);
+    if (rc != 0) { errno = e; return -1; }
+    memcpy(mac, ifr.ifr_hwaddr.sa_data, 6);
+    return 0;
+}
+
+/* True when wpa_supplicant reports the STA link as fully associated. */
+static int wpa_state_is_completed(void)
+{
+    char buf[512];
+    if (wifi_ctrl_cmd("STATUS", buf, sizeof(buf)) != 0) return 0;
+    char *save = NULL;
+    for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        char st[40];
+        if (status_kv(line, "wpa_state", st, sizeof(st)) && strcmp(st, "COMPLETED") == 0)
+            return 1;
+    }
+    return 0;
+}
+
+struct arp_probe_pkt {
+    uint16_t htype;
+    uint16_t ptype;
+    uint8_t hlen;
+    uint8_t plen;
+    uint16_t oper;
+    uint8_t sha[6];
+    uint8_t spa[4];
+    uint8_t tha[6];
+    uint8_t tpa[4];
+} __attribute__((packed));
+
+/* RFC 5227-style ARP probe: send requests for target_ip from 0.0.0.0 and
+ * listen for any other host that claims the address (reply/announcement or
+ * another host probing the same address).  Returns 1 conflict, 0 free,
+ * -1 probe unavailable (caller may apply the static IP anyway). */
+static int arp_probe_conflict(const char *target_str)
+{
+    struct in_addr target;
+    if (!target_str || inet_pton(AF_INET, target_str, &target) != 1) return -1;
+    unsigned char mac[6];
+    if (iface_mac_get(mac) != 0) {
+        wlog("ARP probe: cannot read %s MAC: %s", P_IFACE, strerror(errno));
+        return -1;
+    }
+    unsigned int ifidx = if_nametoindex(P_IFACE);
+    if (!ifidx) {
+        wlog("ARP probe: if_nametoindex(%s) failed: %s", P_IFACE, strerror(errno));
+        return -1;
+    }
+    int fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ARP));
+    if (fd < 0) {
+        wlog("ARP probe: socket(AF_PACKET) failed: %s", strerror(errno));
+        return -1;
+    }
+    struct sockaddr_ll sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sll_family = AF_PACKET;
+    sa.sll_protocol = htons(ETH_P_ARP);
+    sa.sll_ifindex = (int)ifidx;
+    if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+        wlog("ARP probe: bind(%s) failed: %s", P_IFACE, strerror(errno));
+        close(fd);
+        return -1;
+    }
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl >= 0) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+
+    unsigned char frame[14 + sizeof(struct arp_probe_pkt)];
+    memset(frame, 0, sizeof(frame));
+    memset(frame, 0xFF, 6);
+    memcpy(frame + 6, mac, 6);
+    frame[12] = 0x08;
+    frame[13] = 0x06;
+    struct arp_probe_pkt *ap = (struct arp_probe_pkt *)(frame + 14);
+    ap->htype = htons(ARPHRD_ETHER);
+    ap->ptype = htons(ETH_P_IP);
+    ap->hlen = 6;
+    ap->plen = 4;
+    ap->oper = htons(ARPOP_REQUEST);
+    memcpy(ap->sha, mac, 6);
+    /* spa stays 0.0.0.0 for an ARP probe */
+    memcpy(ap->tpa, &target.s_addr, 4);
+
+    struct sockaddr_ll tx;
+    memset(&tx, 0, sizeof(tx));
+    tx.sll_family = AF_PACKET;
+    tx.sll_protocol = htons(ETH_P_ARP);
+    tx.sll_ifindex = (int)ifidx;
+    tx.sll_halen = 6;
+    memset(tx.sll_addr, 0xFF, 6);
+
+    long long start = now_ms();
+    long long end = start + 1200;
+    long long next_send = start;
+    int sent = 0, conflict = 0;
+    while (!conflict) {
+        long long now = now_ms();
+        if (now >= end) break;
+        if (sent < 3 && now >= next_send) {
+            ssize_t w = sendto(fd, frame, sizeof(frame), 0,
+                               (struct sockaddr *)&tx, sizeof(tx));
+            if (w < 0) {
+                wlog("ARP probe send on %s failed: %s", P_IFACE, strerror(errno));
+                close(fd);
+                return -1;
+            }
+            sent++;
+            next_send = now + 300;
+            continue;
+        }
+        long long wake = end;
+        if (sent < 3 && next_send < wake) wake = next_send;
+        int timeout = (int)(wake - now);
+        if (timeout < 0) timeout = 0;
+        struct pollfd pfd;
+        pfd.fd = fd;
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        int pr = poll(&pfd, 1, timeout);
+        if (pr <= 0 || !(pfd.revents & POLLIN)) continue;
+        for (;;) {
+            unsigned char rb[2048];
+            struct sockaddr_ll from;
+            socklen_t flen = sizeof(from);
+            memset(&from, 0, sizeof(from));
+            ssize_t n = recvfrom(fd, rb, sizeof(rb), 0,
+                                 (struct sockaddr *)&from, &flen);
+            if (n < 0) break;
+            if (from.sll_pkttype == PACKET_OUTGOING) continue;
+            if (n < 42 || rb[12] != 0x08 || rb[13] != 0x06) continue;
+            const struct arp_probe_pkt *rp = (const struct arp_probe_pkt *)(rb + 14);
+            if (ntohs(rp->htype) != ARPHRD_ETHER || ntohs(rp->ptype) != ETH_P_IP ||
+                rp->hlen != 6 || rp->plen != 4)
+                continue;
+            if (memcmp(rp->sha, mac, 6) == 0) continue;
+            unsigned short oper = ntohs(rp->oper);
+            if (oper != ARPOP_REQUEST && oper != ARPOP_REPLY) continue;
+            static const unsigned char zero4[4] = { 0, 0, 0, 0 };
+            int claims = memcmp(rp->spa, &target.s_addr, 4) == 0;
+            int other_probe = oper == ARPOP_REQUEST &&
+                              memcmp(rp->spa, zero4, 4) == 0 &&
+                              memcmp(rp->tpa, &target.s_addr, 4) == 0;
+            if (claims || other_probe) {
+                conflict = 1;
+                char ipbuf[32];
+                inet_ntop(AF_INET, &target, ipbuf, sizeof(ipbuf));
+                wlog("ARP conflict: %s is already claimed on LAN by %02x:%02x:%02x:%02x:%02x:%02x",
+                     ipbuf, rp->sha[0], rp->sha[1], rp->sha[2], rp->sha[3], rp->sha[4], rp->sha[5]);
+                break;
+            }
+        }
+    }
+    close(fd);
+    return conflict ? 1 : 0;
+}
+
+static void resolv_write_servers(const struct wifi_cfg *cfg)
+{
+    char dns[sizeof(cfg->dns)];
+    if (cfg->dns[0]) snprintf(dns, sizeof(dns), "%s", cfg->dns);
+    else if (cfg->gateway[0]) snprintf(dns, sizeof(dns), "%s", cfg->gateway);
+    else dns[0] = 0;
+    char out[512];
+    size_t off = 0;
+    out[0] = 0;
+    char *save = NULL;
+    for (char *tok = strtok_r(dns, " ,\t", &save); tok; tok = strtok_r(NULL, " ,\t", &save)) {
+        int n = snprintf(out + off, sizeof(out) - off, "nameserver %s\n", tok);
+        if (n < 0 || (size_t)n >= sizeof(out) - off) break;
+        off += (size_t)n;
+    }
+    if (write_atomic("/tmp/resolv.conf", out, off, 0644) != 0)
+        wlog("failed to write /tmp/resolv.conf: %s", strerror(errno));
+}
+
+static void apply_static_ip(const struct wifi_cfg *cfg)
+{
+    uint32_t ip_h = 0, mask_h = 0;
+    if (ipv4_aton(cfg->ip, &ip_h) != 0 || ipv4_mask_host(cfg->netmask, &mask_h) != 0) {
+        wlog("apply static ip: invalid ip/netmask %s/%s", cfg->ip, cfg->netmask);
+        return;
+    }
+    if (mask_h == 0xFFFFFFFFu) {
+        char *a1[] = { (char *)"ifconfig", (char *)P_IFACE, (char *)cfg->ip,
+                       (char *)"netmask", (char *)cfg->netmask, (char *)"up", NULL };
+        run_helper(P_IFCONFIG, a1);
+    } else {
+        uint32_t bcast_h = (ip_h & mask_h) | ~mask_h;
+        struct in_addr ba;
+        ba.s_addr = htonl(bcast_h);
+        char bcast[32];
+        inet_ntop(AF_INET, &ba, bcast, sizeof(bcast));
+        char *a1[] = { (char *)"ifconfig", (char *)P_IFACE, (char *)cfg->ip,
+                       (char *)"netmask", (char *)cfg->netmask,
+                       (char *)"broadcast", bcast, (char *)"up", NULL };
+        run_helper(P_IFCONFIG, a1);
+    }
+    char *a2[] = { (char *)"route", (char *)"del", (char *)"default", NULL };
+    run_helper(P_ROUTE, a2);
+    if (cfg->gateway[0]) {
+        char *a3[] = { (char *)"route", (char *)"add", (char *)"default",
+                       (char *)"gw", (char *)cfg->gateway,
+                       (char *)"dev", (char *)P_IFACE, NULL };
+        run_helper(P_ROUTE, a3);
+    }
+    resolv_write_servers(cfg);
+    wlog("applied static IPv4 %s netmask %s gateway %s dns '%s'",
+         cfg->ip, cfg->netmask, cfg->gateway[0] ? cfg->gateway : "-",
+         cfg->dns[0] ? cfg->dns : (cfg->gateway[0] ? cfg->gateway : "-"));
+}
+
 /* Drop stale address / default route of the STA interface before switching networks. */
 static void iface_reset(void)
 {
@@ -1631,10 +2055,11 @@ static int apply_cfg(const struct wifi_cfg *cfg, const char *why)
         wlog("failed to write %s: %s", P_WPACONF, strerror(errno));
         return -1;
     }
-    wlog("applied config (%s): ssid='%.*s' key_mgmt=%s psk=%s%s hidden=%d",
+    wlog("applied config (%s): ssid='%.*s' key_mgmt=%s psk=%s%s hidden=%d ip_mode=%s%s%s",
          why, cfg->ssid_len, cfg->ssid, cfg->key_mgmt,
          strcmp(cfg->key_mgmt, "NONE") == 0 ? "none" : (cfg->psk_hex ? "hex" : "passphrase"),
-         "", cfg->hidden);
+         "", cfg->hidden, cfg->ip_mode == IP_MODE_STATIC ? "static" : "dhcp",
+         cfg->ip_mode == IP_MODE_STATIC ? " ip=" : "", cfg->ip_mode == IP_MODE_STATIC ? cfg->ip : "");
     return 0;
 }
 
@@ -1672,10 +2097,14 @@ static int cmd_check(const char *path)
         printf("UNCONFIGURED (%zu bytes)\n", rlen);
         return 2;
     }
-    printf("VALID: ssid='%.*s' key_mgmt=%s psk=%s%s hidden=%d\n",
+    printf("VALID: ssid='%.*s' key_mgmt=%s psk=%s%s hidden=%d ip_mode=%s",
            cfg.ssid_len, cfg.ssid, cfg.key_mgmt,
            strcmp(cfg.key_mgmt, "NONE") == 0 ? "none" : (cfg.psk_hex ? "hex" : "passphrase"),
-           "", cfg.hidden);
+           "", cfg.hidden, cfg.ip_mode == IP_MODE_STATIC ? "static" : "dhcp");
+    if (cfg.ip_mode == IP_MODE_STATIC)
+        printf(" ip=%s netmask=%s gateway=%s dns='%s' conflict_fallback=%d",
+               cfg.ip, cfg.netmask, cfg.gateway, cfg.dns, cfg.conflict_fallback);
+    printf("\n");
     return 0;
 }
 
@@ -1794,6 +2223,8 @@ int main(int argc, char **argv)
     int ui_fd = ui_listen();
     if (ui_fd >= 0) wlog("ui listening on %s (ui=%s)", P_UI_SOCK, P_UI);
 
+    g_static_state = STATIC_ST_WAIT;
+    g_static_conflict = 0;
     struct child wpa = { "wpa_supplicant", 0, 0 };
     struct child dhc = { "udhcpc", 0, 0 };
     while (!stop_flag) {
@@ -1806,7 +2237,37 @@ int main(int argc, char **argv)
                 /* Always keep wpa_supplicant alive (even unconfigured) so the
                  * Web UI can scan nearby SSIDs before the first connection. */
                 start_wpa(&wpa, now);
-                if (have_cfg) start_udhcpc(&dhc, now);
+                if (have_cfg) {
+                    int is_static = cur_cfg.ip_mode == IP_MODE_STATIC;
+                    int dhcp_needed = !is_static;
+                    if (is_static && g_static_state == STATIC_ST_WAIT && wpa_state_is_completed()) {
+                        int conflict = arp_probe_conflict(cur_cfg.ip);
+                        g_static_conflict = (conflict == 1);
+                        if (conflict == 1) {
+                            if (cur_cfg.conflict_fallback) {
+                                wlog("static IP %s conflict: falling back to DHCP for this run", cur_cfg.ip);
+                                g_static_state = STATIC_ST_DHCP_FALLBACK;
+                                iface_reset();
+                                dhcp_needed = 1;
+                            } else {
+                                wlog("static IP %s conflict: conflict_fallback=0, forcing static IP", cur_cfg.ip);
+                                g_static_state = STATIC_ST_APPLIED_CONFLICT;
+                                iface_reset();
+                                apply_static_ip(&cur_cfg);
+                            }
+                        } else {
+                            if (conflict < 0)
+                                wlog("static IP %s conflict probe unavailable; applying without check", cur_cfg.ip);
+                            else
+                                wlog("static IP %s conflict probe: address is free", cur_cfg.ip);
+                            g_static_state = STATIC_ST_APPLIED;
+                            apply_static_ip(&cur_cfg);
+                        }
+                    } else if (is_static && g_static_state == STATIC_ST_DHCP_FALLBACK) {
+                        dhcp_needed = 1;
+                    }
+                    if (dhcp_needed) start_udhcpc(&dhc, now);
+                }
             }
         }
         g_wpa_pid = wpa.pid;

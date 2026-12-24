@@ -71,7 +71,7 @@ for rel, src in [
     ("LIB/libdl.so.0", "libdl-0.9.33.2.so"),
 ]:
     put("WIFI", rel, os.path.join(V, src))
-manifest("WIFI", "wifi", "2", "run.sh", [
+manifest("WIFI", "wifi", "3", "run.sh", [
     "run.sh", "default.cfg", "ui.html", "panel.js", "wifi-manage", "wpa_supplicant",
     "LIB/libnl-3.so.200", "LIB/libnl-genl-3.so.200", "LIB/libgcc_s.so.1",
     "LIB/libpthread.so.0", "LIB/librt.so.0", "LIB/libdl.so.0",

@@ -17,7 +17,9 @@ button:active{transform:scale(.97)}
 button:disabled{pointer-events:none;opacity:.45}
 :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
-#meta{font-size:12px;color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}
+#meta{font-size:12px;color:var(--muted);margin:0 0 4px;overflow-wrap:anywhere}
+.cur{font-size:12px;color:var(--muted);margin:0 0 9px;line-height:1.45;overflow-wrap:anywhere}
+[hidden]{display:none!important}
 .form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:center}
 .form label{color:var(--muted);font-size:13px}
 .form .top{align-self:start;padding-top:9px}
@@ -25,6 +27,9 @@ input[type=text],input[type=password],select{width:100%;height:34px;border:1px s
 input[type=text]:focus,input[type=password]:focus,select:focus{border-color:var(--mint)}
 input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
 .fld{min-width:0}
+.checkrow{display:flex;align-items:flex-start;gap:7px;color:#d5dadf!important;font-size:13px;cursor:pointer}
+.checkrow input{margin-top:2px;flex:none}
+.subhint{margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
 .scanbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .scanbtn{height:34px;padding:0 12px;border:1px solid #363c41;background:#0d0f11;color:#e6ecef;font-size:13px;white-space:nowrap}
 .scanbtn:hover{border-color:var(--mint);color:var(--mint);background:#0d0f11}
@@ -64,6 +69,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
 </head>
 <body>
 <p id="meta">正在读取 wifi.cfg…</p>
+<p id="cur" class="cur">正在读取当前连接状态…</p>
 <div class="form">
   <label for="ssid">SSID</label>
   <input id="ssid" type="text" maxlength="32" placeholder="1..32 字节" autocomplete="off" spellcheck="false">
@@ -87,6 +93,24 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
   </select>
   <label for="hidden">隐藏 SSID</label>
   <input id="hidden" type="checkbox">
+  <label for="ipMode">IP 获取方式</label>
+  <select id="ipMode">
+    <option value="dhcp">自动获取 (DHCP)</option>
+    <option value="static">静态 IP (固定地址)</option>
+  </select>
+  <label for="ip" class="staticFld">静态 IP 地址</label>
+  <input id="ip" class="staticFld" type="text" maxlength="15" placeholder="例如 192.168.1.50" autocomplete="off" spellcheck="false">
+  <label for="netmask" class="staticFld">子网掩码</label>
+  <input id="netmask" class="staticFld" type="text" maxlength="15" placeholder="255.255.255.0" autocomplete="off" spellcheck="false">
+  <label for="gateway" class="staticFld">默认网关</label>
+  <input id="gateway" class="staticFld" type="text" maxlength="15" placeholder="可留空；例如 192.168.1.1" autocomplete="off" spellcheck="false">
+  <label for="dns" class="staticFld">DNS 服务器</label>
+  <input id="dns" class="staticFld" type="text" maxlength="120" placeholder="可留空（默认用网关）；多个用空格分隔" autocomplete="off" spellcheck="false">
+  <label for="conflictFallback" class="staticFld top">冲突回退</label>
+  <div class="fld staticFld">
+    <label class="checkrow" for="conflictFallback"><input id="conflictFallback" type="checkbox"><span>静态 IP 冲突时自动改用 DHCP 获取地址</span></label>
+    <p class="subhint">连接时通过 ARP 探测局域网中是否已有设备使用该静态 IP。启用后若冲突，本次运行自动回退为 DHCP 获取地址；不勾选则仍强制使用静态 IP（可能无法正常通信）。</p>
+  </div>
 </div>
 <p id="msg" class="msg"></p>
 <div class="actions">
@@ -97,12 +121,44 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
 (function(){
   'use strict'
   var $=function(id){return document.getElementById(id)}
-  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg')
+  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg'),cur=$('cur')
+  var ipMode=$('ipMode'),ip=$('ip'),netmask=$('netmask'),gateway=$('gateway'),dns=$('dns'),conflictFallback=$('conflictFallback')
   var scanBtn=$('scanBtn'),scanTxt=$('scanTxt'),scanStat=$('scanStat'),scanList=$('scanList'),scanHint=$('scanHint')
   var saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')
   var scanning=null,loaded=false
   var keyNames={'NONE':'开放网络','WPA-PSK':'WPA/WPA2-PSK','SAE':'WPA3-SAE','WPA-PSK SAE':'WPA2/WPA3 混合'}
   function setMsg(text,cls){msg.textContent=text||'';msg.className='msg'+(cls?' '+cls:'')}
+  function showStatic(){
+    var on=ipMode.value==='static'
+    Array.prototype.forEach.call(document.querySelectorAll('.staticFld'),function(el){el.hidden=!on})
+  }
+  function ipv4(v){
+    var m=/^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$/.exec(String(v||''))
+    if(!m)return false
+    for(var i=1;i<=4;i++)if(Number(m[i])>255)return false
+    return true
+  }
+  function ipToNum(v){var p=v.split('.');return Number(p[0])*16777216+Number(p[1])*65536+Number(p[2])*256+Number(p[3])}
+  function validMask(v){
+    if(!ipv4(v))return false
+    var n=ipToNum(v)
+    if(n===0)return false
+    var inv=(~n)>>>0
+    return (inv&((inv+1)>>>0))===0
+  }
+  async function loadStatus(){
+    try{
+      var resp=await fetch('/api/plugin/wifi/api/status',{cache:'no-store'})
+      var j=await readJson(resp)
+      if(!j.configured){cur.textContent='当前未配置 WiFi';return}
+      if(String(j.wpa_state||'').toUpperCase()!=='COMPLETED'){cur.textContent='当前 WiFi 未连接（状态：'+(j.wpa_state||'未知')+'）';return}
+      var src=j.ip_source==='dhcp-fallback'?'DHCP（静态 IP 冲突回退）':j.ip_source==='static'?'静态 IP':'DHCP'
+      var line='当前已连接 '+(j.ssid||'')+'：'+(j.ip||'正在获取 IP…')+' · 地址来源：'+src
+      if(j.static_conflict)line+=' · 检测到静态 IP 冲突'
+      if(j.gateway)line+=' · 网关 '+j.gateway
+      cur.textContent=line
+    }catch(e){cur.textContent='当前连接状态暂不可用'}
+  }
   function notify(data){
     try{if(window.parent&&window.parent!==window){var d={r1869y:'plugin-ui'};for(var k in data)d[k]=data[k];window.parent.postMessage(d,'*')}}catch(e){}
   }
@@ -136,8 +192,18 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
       var k=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\s+/).sort().join(' ')
       km.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(k)?k:(pwd.value?'WPA-PSK':'NONE')
       hidden.checked=['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())
+      var im=String(c.ip_mode||'dhcp').toLowerCase()
+      ipMode.value=(im==='static'||im==='fixed')?'static':'dhcp'
+      ip.value=c.ip||c.static_ip||''
+      netmask.value=c.netmask||c.static_netmask||'255.255.255.0'
+      gateway.value=c.gateway||c.static_gateway||''
+      dns.value=c.dns||c.static_dns||''
+      var cf=c.conflict_fallback
+      conflictFallback.checked=!(cf!=null&&['0','false','no','off'].includes(String(cf).toLowerCase()))
+      showStatic()
       meta.textContent=(j.file||'wifi.cfg')+' · '+(j.size!=null?j.size:(j.content||'').length)+' 字节 · '+(j.path||'')
       loaded=true
+      loadStatus()
     }catch(e){
       meta.textContent='读取配置失败：'+(e&&e.message?e.message:e)
       setMsg('无法读取 wifi.cfg，请确认面板与 plugin-mgr 正常','bad')
@@ -151,12 +217,48 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
       var k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)
       if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'
     }
+    if(ipMode.value==='static'){
+      var sip=ip.value.trim()
+      if(!ipv4(sip))return '静态 IP 地址格式不正确（例如 192.168.1.50）'
+      var ip1=Number(sip.split('.')[0])
+      if(ip1==0||ip1==127||ip1>=224)return '静态 IP 必须是有效的单播地址'
+      var sm=netmask.value.trim()||'255.255.255.0'
+      if(!validMask(sm))return '子网掩码格式不正确（例如 255.255.255.0）'
+      var ipn=ipToNum(sip),mn=ipToNum(sm),net=(ipn&mn)>>>0,bcast=(net|((~mn)>>>0))>>>0
+      if(mn!==4294967295&&(ipn===net||ipn===bcast))return '静态 IP 不能是网络地址或广播地址'
+      var sgw=gateway.value.trim()
+      if(sgw){
+        if(!ipv4(sgw))return '默认网关格式不正确（例如 192.168.1.1）'
+        var g1=Number(sgw.split('.')[0]),gwn=ipToNum(sgw)
+        if(g1==0||g1==127||g1>=224)return '默认网关必须是有效的单播地址'
+        if(gwn===ipn)return '默认网关不能与静态 IP 相同'
+        if(((gwn&mn)>>>0)!==net)return '默认网关必须与静态 IP 在同一子网'
+      }
+      var sdns=dns.value.trim()
+      if(sdns){
+        var toks=sdns.split(/[\s,]+/).filter(Boolean)
+        if(toks.length>8)return 'DNS 服务器最多填写 8 个'
+        for(var di=0;di<toks.length;di++){
+          var t=toks[di],d1=Number(t.split('.')[0])
+          if(!ipv4(t)||d1==0||d1==127||d1>=224)return 'DNS 服务器地址格式不正确：'+t
+        }
+      }
+    }
     return ''
   }
   function buildCfg(){
     var lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]
     if(km.value!='NONE')lines.push('password='+pwd.value)
     lines.push('key_mgmt='+km.value,'hidden='+(hidden.checked?'1':'0'))
+    if(ipMode.value==='static'){
+      lines.push('ip_mode=static','ip='+ip.value.trim(),'netmask='+(netmask.value.trim()||'255.255.255.0'))
+      if(gateway.value.trim())lines.push('gateway='+gateway.value.trim())
+      var dv=dns.value.trim().replace(/[\s,]+/g,' ')
+      if(dv)lines.push('dns='+dv)
+      lines.push('conflict_fallback='+(conflictFallback.checked?'1':'0'))
+    }else{
+      lines.push('ip_mode=dhcp')
+    }
     return lines.join('\n')+'\n'
   }
   async function save(reload){
@@ -174,6 +276,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
         await readJson(aresp)
         setMsg('已保存并重载 wifi，配置已生效','ok')
         notify({saved:true,message:'已保存并重载 wifi'})
+        setTimeout(loadStatus,3000)
       }else{
         setMsg('已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，点击“重载”或“保存并重载”后生效','ok')
         notify({saved:true,message:'已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，重载后生效'})
@@ -259,6 +362,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
     }catch(e){fail(e)}
   }
   ssid.addEventListener('input',syncSel)
+  ipMode.addEventListener('change',showStatic)
   scanBtn.onclick=scan
   saveBtn.onclick=function(){save(false)}
   saveReloadBtn.onclick=function(){save(true)}

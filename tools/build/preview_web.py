@@ -17,13 +17,13 @@ MOCK_JS = r"""
   var pluginFiles = {
     web: ["run.sh","webd"],
     ssh: ["dropbear","dropbear_ed25519_host_key","run.sh"],
-    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","panel.js","run.sh","ui.html","wifi-manage","wpa_supplicant"],
+    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","default.cfg","panel.js","run.sh","ui.html","wifi-manage","wpa_supplicant"],
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"5", ssh:"1", wifi:"2", adb:"2"}
+  var pluginVersions = {web:"5", ssh:"1", wifi:"3", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":89488,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98216,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -46,7 +46,7 @@ MOCK_JS = r"""
   // The first scan simulates finding more plugins, up to the device limit.
   var extra = ["dns","ntp","ddns","frpc","mqtt","vpn","syslog","sftp","netmon","proxy","uart","http"]
   var configs = {
-    wifi: "# R1869Y wifi configuration (editable in the Web console)\nssid=Luminous Temporary\npassword=preview-password\nkey_mgmt=WPA-PSK\nhidden=0\n"
+    wifi: "# R1869Y wifi configuration (editable in the Web console)\nssid=Luminous Temporary\npassword=preview-password\nkey_mgmt=WPA-PSK\nhidden=0\nip_mode=dhcp\n"
   }
   var wifiScanAt = 0, wifiScanResults = [
     {ssid:"Luminous Smart", bssid:"a4:a9:30:80:75:96", freq:2412, signal:-52, security:"psk", key_mgmt:"WPA-PSK"},
@@ -214,8 +214,10 @@ MOCK_JS = r"""
     if (u.indexOf("/api/plugin/wifi/api/status") === 0) {
       var cw = parseMockCfg(configs.wifi), cs = cw.ssid || "";
       var wt = Math.floor((Date.now() - start) / 1000), wrx = 1155931 + wt * 14221, wtx = 84210 + wt * 1837;
-      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "", rx_bytes: 0, tx_bytes: 0, rx_packets: 0, tx_packets: 0 });
-      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: true, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: "192.168.123.103", netmask: "255.255.255.0", gateway: "192.168.123.1", rx_bytes: wrx, tx_bytes: wtx, rx_packets: 5711 + wt * 20, tx_packets: 620 + wt * 6 });
+      var wst = String(cw.ip_mode || "dhcp").toLowerCase() === "static";
+      var wsrc = wst ? "static" : "dhcp";
+      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, ip_mode: "dhcp", ip_source: "", static_ip: "", static_netmask: "", static_gateway: "", static_dns: "", conflict_fallback: false, static_conflict: false, static_fallback_active: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "", rx_bytes: 0, tx_bytes: 0, rx_packets: 0, tx_packets: 0 });
+      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, ip_mode: wst ? "static" : "dhcp", ip_source: wsrc, static_ip: cw.ip || "", static_netmask: cw.netmask || "", static_gateway: cw.gateway || "", static_dns: cw.dns || "", conflict_fallback: wst && String(cw.conflict_fallback == null ? "1" : cw.conflict_fallback).toLowerCase() != "0", static_conflict: false, static_fallback_active: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: !wst, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: wst ? (cw.ip || "192.168.123.103") : "192.168.123.103", netmask: wst ? (cw.netmask || "255.255.255.0") : "255.255.255.0", gateway: wst ? (cw.gateway || "") : "192.168.123.1", rx_bytes: wrx, tx_bytes: wtx, rx_packets: 5711 + wt * 20, tx_packets: 620 + wt * 6 });
     }
     if (u.indexOf("/api/plugin/wifi/api/scan") === 0) {
       var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
