@@ -464,7 +464,7 @@ function makeRow(p,row){
   add(pidCell,'small','','mem')
   let pkgCell=add(row,'td',p.pkg_size?bytes(p.pkg_size):'—')
   let autoCell=add(row,'td')
-  let autoBtn=btn(autoCell,'',()=>ask(row.plugin,row.plugin.autostart?'autostart-off':'autostart-on'),'autostart')
+  let autoBtn=btn(autoCell,'',()=>ask(row.plugin,row.plugin.autostart?'autostart-off':'autostart-on'),'switch')
   autoBtn.setAttribute('role','switch')
   autoBtn.setAttribute('aria-label','自动启动 '+id)
   autoBtn.title='点击切换自动启动（开机/加载时是否自动运行）'
@@ -513,8 +513,8 @@ function render(data){
       put(pidCell.lastChild,p.mem_kb>0?kb(p.mem_kb):p.pid>0?'0 KiB':'')
       pidCell.lastChild.style.color=p.mem_kb>0?pluginColor(p.id):''
       put(pkgCell,p.pkg_size?bytes(p.pkg_size):'—')
-      put(autoBtn,p.autostart?'是':'否')
       autoBtn.setAttribute('aria-checked',p.autostart?'true':'false')
+      autoBtn.title='自动启动：'+(p.autostart?'已开启（点击关闭）':'已关闭（点击开启）')
       put(fails,String(p.fails||0))
       fails.className=p.fails?'danger':''
       toggle.firstChild.setAttribute('aria-checked',p.enabled)

@@ -114,10 +114,6 @@ tr>:last-child{padding-right:18px}
 .switch:before{content:"";width:12px;height:12px;border-radius:50%;background:#c8cdd3;transition:transform .2s}
 .switch[aria-checked=true]{background:var(--mint)}
 .switch[aria-checked=true]:before{transform:translateX(13px);background:#102920}
-.autostart{margin:auto;min-width:36px;padding:2px 8px;border:1px solid var(--line);border-radius:9px;background:#1a1f22;color:var(--muted);font-size:12px;line-height:16px}
-.autostart[aria-checked=true]{color:var(--mint);border-color:#2b5a49;background:#13241e}
-.autostart:hover{background:#ffffff0d}
-.autostart:active{transform:scale(.96)}
 .op,.fops{justify-content:flex-end;gap:2px;white-space:nowrap;color:#c4ccd1}
 .op button,.fops button{width:30px;height:32px;flex:none}
 #empty,#error{padding:23px;text-align:center}
@@ -543,7 +539,7 @@ dialog{padding:15px}
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"6", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"7", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
   var pluginSizes = {web:53264, ssh:240653, wifi:490265, frpc:72958, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":9775,"ui.html":20161,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":401,"frpc":112668,"panel.js":7518,"run.sh":71,"ui.html":14529}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
@@ -1379,7 +1375,7 @@ function makeRow(p,row){
   add(pidCell,'small','','mem')
   let pkgCell=add(row,'td',p.pkg_size?bytes(p.pkg_size):'—')
   let autoCell=add(row,'td')
-  let autoBtn=btn(autoCell,'',()=>ask(row.plugin,row.plugin.autostart?'autostart-off':'autostart-on'),'autostart')
+  let autoBtn=btn(autoCell,'',()=>ask(row.plugin,row.plugin.autostart?'autostart-off':'autostart-on'),'switch')
   autoBtn.setAttribute('role','switch')
   autoBtn.setAttribute('aria-label','自动启动 '+id)
   autoBtn.title='点击切换自动启动（开机/加载时是否自动运行）'
@@ -1428,8 +1424,8 @@ function render(data){
       put(pidCell.lastChild,p.mem_kb>0?kb(p.mem_kb):p.pid>0?'0 KiB':'')
       pidCell.lastChild.style.color=p.mem_kb>0?pluginColor(p.id):''
       put(pkgCell,p.pkg_size?bytes(p.pkg_size):'—')
-      put(autoBtn,p.autostart?'是':'否')
       autoBtn.setAttribute('aria-checked',p.autostart?'true':'false')
+      autoBtn.title='自动启动：'+(p.autostart?'已开启（点击关闭）':'已关闭（点击开启）')
       put(fails,String(p.fails||0))
       fails.className=p.fails?'danger':''
       toggle.firstChild.setAttribute('aria-checked',p.enabled)

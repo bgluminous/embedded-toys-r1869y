@@ -122,7 +122,7 @@ file=run.sh,0755,133,<sha256>
    - **插件版本不允许一直保持 `v1`；每次修改插件都必须提升版本号**。修改范围包括但不限于：C/脚本源码、`run.sh`、`panel.js`、`ui.html`、`default.cfg`、清单、内置二进制/依赖库。
    - 推荐使用递增整数（`1 → 2 → 3 → …`，对应面板显示 `v2`/`v3`），也可用语义化版本字符串（如 `1.1`/`1.2`，manifest 支持 ≤31 字节字符串）；**必须保证新版本号严格大于旧版本**。
    - 版本号写在 `src/plugins/<id>/PLUGIN.CFG` 的 `version=`，由 `tools/build/make_plugin_packages.py` 写入 `.xil` manifest；修改插件的同一次提交/构建必须同步提升版本并重新打包、重建镜像，不允许“改了内容但版本没变”。
-   - 只有内容完全未变化的重新构建/重打包才可沿用原版本。当前默认插件版本：`wifi v4`、`web v6`、`adb v2`、`ssh v1`；可选独立插件 `frpc v1`（不在默认固件内）。
+   - 只有内容完全未变化的重新构建/重打包才可沿用原版本。当前默认插件版本：`wifi v4`、`web v7`、`adb v2`、`ssh v1`；可选独立插件 `frpc v1`（不在默认固件内）。
    - **新插件默认不进入默认固件**：除非用户明确要求，否则新开发插件只作为独立 `.xil` 发布在 `release/packages/`，不得修改 `make_userdata_jffs2.py` 的 `PLUGIN_IDS`、rootfs 或整片镜像把新插件写入默认固件；默认固件保持仅预置 `wifi/web/ssh/adb` 四个默认插件（如当前可选 `frpc.xil`）。
    - 同一 ID 的新包版本/内容变化会更新包 SHA-256，替换后 `plugin-mgr` 显示 `has_update`，等待重载生效。
 3. `entry` 必须为可执行入口（建议 `run.sh`）；用 `D=$(dirname "$0")` 或 `$PLUGIN_DIR` 定位包内文件。
@@ -144,7 +144,7 @@ ADB 包内 `LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属
 
 插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil` / 可选 `frpc.xil`）；ID 匹配与状态查询不区分大小写。
 
-`tools/build/make_plugin_packages.py` 生成 `release/packages/{wifi,ssh,adb,web}.xil` + `frpc.xil`（可选独立）+ `checksums.txt`（当前版本：wifi **v4** **490,265** / ssh **v1** 240,653 / adb **v2** **52,029** / web **v6** **53,264** B，均压缩；可选 `frpc` **v1** **72,958** B，MD5 `eab421f98e9a431643d43349479d5e08`，内含 `frpc` 112,668 B、`ui.html` 14,529 B、`panel.js` 7,518 B、`default.cfg` 401 B、`run.sh` 71 B，仅 TCP 代理/默认 frps 明文 + TCPMux，不纳入默认固件；`wifi` 包内含 `default.cfg` 251 B、`panel.js` 9,775 B、`ui.html` 20,161 B 与 `wifi-manage` 98,568 B（扫描/状态 API/log + 流量计数 + 本机 MAC + 静态 IPv4/ARP 冲突探测/冲突回退 DHCP），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 96,824 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、自动启动切换 action、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
+`tools/build/make_plugin_packages.py` 生成 `release/packages/{wifi,ssh,adb,web}.xil` + `frpc.xil`（可选独立）+ `checksums.txt`（当前版本：wifi **v4** **490,265** / ssh **v1** 240,653 / adb **v2** **52,029** / web **v7** **53,264** B（MD5 `13ec0db446fe0d79b8ea2308b4988c99`），均压缩；可选 `frpc` **v1** **72,958** B，MD5 `eab421f98e9a431643d43349479d5e08`，内含 `frpc` 112,668 B、`ui.html` 14,529 B、`panel.js` 7,518 B、`default.cfg` 401 B、`run.sh` 71 B，仅 TCP 代理/默认 frps 明文 + TCPMux，不纳入默认固件；`wifi` 包内含 `default.cfg` 251 B、`panel.js` 9,775 B、`ui.html` 20,161 B 与 `wifi-manage` 98,568 B（扫描/状态 API/log + 流量计数 + 本机 MAC + 静态 IPv4/ARP 冲突探测/冲突回退 DHCP），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 96,824 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、自动启动切换 action、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
 
 `release/v10` 整片镜像的 userdata 由 `tools/build/make_userdata_jffs2.py` 生成预置 JFFS2，默认只包含 `adb.xil`、`ssh.xil`、`web.xil`、`wifi.xil` 与 `wifi.cfg`，整片刷写后四个默认插件自动加载（`frpc.xil` 不包含在默认固件/userdata/整片镜像中，需另行上传安装）；首次启动仍由 rootfs 播种 `/mnt/userdata/srv/web` 页面与 `web.xil`。
 
