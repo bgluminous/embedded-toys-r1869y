@@ -8,8 +8,8 @@ zloader partition (mtd0) is erased/programmed via /upload (field=zloader) + /fla
   python zloader_usb_boot.py enable    # write 0x58 zloader (enable USB BootLoader window)
 
 Note: the recovery platform's /backup?part=zloader is not used (it hangs); cold power-cycle after
-writing to verify.  firmware/v10/mtd0_v10_table.bin = enabled (0x58),
-firmware/v10/mtd0_v10_table_orig.bin = 0x5A.
+writing to verify.  release/v10/mtd0_v10_table.bin = enabled (0x58),
+release/v10/mtd0_v10_table_orig.bin = 0x5A.
 """
 import argparse
 import hashlib
@@ -19,7 +19,7 @@ import sys
 BASE = "http://10.11.11.1"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-FW10 = os.path.join(ROOT, "firmware", "v10")
+FW10 = os.path.join(ROOT, "release", "v10")
 
 
 def main():

@@ -1,6 +1,6 @@
 # R1869Y 项目（ZX297520V3 随身 WiFi）
 
-当前版本：**v10**（v10 分区：mtd4 rootfs 缩为 **576K/18 块**、原 64K 间隙并入 userdata（**mtd5 0x498000/3488K/109 块**），mtd0 分区表同步更新（rootfs 条目 0x0A0000→0x090000，userdata 条目 0x4A8000/0x358000→0x498000/0x368000），6 个分区连续占满 8MiB；**固件内置全部四个默认插件（ssh/web/wifi/adb）**（`firmware/v10` 的 userdata 默认 JFFS2 镜像预置四个 `.xil` + `wifi.cfg`，整片刷写即自带；首启仍播种页面与 `web.xil`）、自定义 `.xil` 插件包 + 同名 `.cfg` 本地配置与 Web 编辑/重载、raw DEFLATE 压缩/puff 内存解压、**已彻底取消 U 盘 mass_storage（USB 只保留 `rndis,adb`）**、插件包/配置统一在 **`/mnt/userdata/plugins`**（旧本地目录兼容与 `srv/packages`/`srv/plugins` 已移除）、插件临时/缓存目录 **`/mnt/userdata/cache/<id>`**（每插件配额 128 KiB，超限清理最旧文件）、插件运行内存按插件自身设计使用、**Web 控制台三页（插件管理/系统监控/文件管理，内存/存储环形图、操作列设置/启停/日志/重载/详情细线图标）**、**插件自带设置界面与界面扩展（插件包内含 `ui.html` 即显示“插件设置”，WiFi 设置界面含附近 WiFi 搜索与点选 SSID；根目录 `panel.js` 由面板经 `/api/panel/<id>.js` 加载并以通用 API 挂载到页面任意槽位或 CSS 选择器，WiFi 插件连上后在右上角显示状态图标、悬浮卡片展示 SSID/IP/网关/信号/信道/BSSID/实时速率/累计流量且鼠标可移入驻留，点击打开设置；面板仅提供 `/api/plugin/<id>/...` 通用代理与通用扩展 API，不含插件专属逻辑）**、**文件管理根 `/mnt/userdata` 默认进入 `plugins`**（整分区存储条 + 当前目录占用组合条，悬停分段高亮/固定浮层/列表行联动且零布局变动，文件夹可计算大小，上传/下载/新建/重命名/删除/文本编辑）、web 本地包 80 端口、WiFi/ADB/SSH 均可用；**插件版本规则：每次插件修改必须提升 PLUGIN.CFG 的 version（不得长期保持 v1），当前默认插件版本 wifi v2 / web v2 / adb v2 / ssh v1（详见 docs/XIL-PACKAGE-FORMAT.md）**）。
+当前版本：**v10**（v10 分区：mtd4 rootfs 缩为 **576K/18 块**、原 64K 间隙并入 userdata（**mtd5 0x498000/3488K/109 块**），mtd0 分区表同步更新（rootfs 条目 0x0A0000→0x090000，userdata 条目 0x4A8000/0x358000→0x498000/0x368000），6 个分区连续占满 8MiB；**固件内置全部四个默认插件（ssh/web/wifi/adb）**（`release/v10` 的 userdata 默认 JFFS2 镜像预置四个 `.xil` + `wifi.cfg`，整片刷写即自带；首启仍播种页面与 `web.xil`）、自定义 `.xil` 插件包 + 同名 `.cfg` 本地配置与 Web 编辑/重载、raw DEFLATE 压缩/puff 内存解压、**已彻底取消 U 盘 mass_storage（USB 只保留 `rndis,adb`）**、插件包/配置统一在 **`/mnt/userdata/plugins`**（旧本地目录兼容与 `srv/packages`/`srv/plugins` 已移除）、插件临时/缓存目录 **`/mnt/userdata/cache/<id>`**（每插件配额 128 KiB，超限清理最旧文件）、插件运行内存按插件自身设计使用、**Web 控制台三页（插件管理/系统监控/文件管理，内存/存储环形图、操作列设置/启停/日志/重载/详情细线图标）**、**插件自带设置界面与界面扩展（插件包内含 `ui.html` 即显示“插件设置”，WiFi 设置界面含附近 WiFi 搜索与点选 SSID；根目录 `panel.js` 由面板经 `/api/panel/<id>.js` 加载并以通用 API 挂载到页面任意槽位或 CSS 选择器，WiFi 插件连上后在右上角显示状态图标、悬浮卡片展示 SSID/IP/网关/信号/信道/BSSID/实时速率/累计流量且鼠标可移入驻留，点击打开设置；面板仅提供 `/api/plugin/<id>/...` 通用代理与通用扩展 API，不含插件专属逻辑）**、**文件管理根 `/mnt/userdata` 默认进入 `plugins`**（整分区存储条 + 当前目录占用组合条，悬停分段高亮/固定浮层/列表行联动且零布局变动，文件夹可计算大小，上传/下载/新建/重命名/删除/文本编辑）、web 本地包 80 端口、WiFi/ADB/SSH 均可用；**插件版本规则：每次插件修改必须提升 PLUGIN.CFG 的 version（不得长期保持 v1），当前默认插件版本 wifi v2 / web v2 / adb v2 / ssh v1（详见 docs/XIL-PACKAGE-FORMAT.md）**）。
 方案：最小固定只读 SquashFS 基座（mtd4） + 只读 SquashFS NV 基线（mtd1，32K） + 精简重排 JFFS2 imagefs（mtd3，3904K） + userdata（3488K/109 块）本地插件包/配置与 Web 管理；USB 复合设备仅 `rndis,adb`，不再枚举 U 盘。
 
 ## 目录结构
@@ -8,8 +8,40 @@
 ```
 R1869Y/
 ├─ README.md                         本文件
-├─ .gitignore                        忽略 build/、缓存等生成物
-├─ backup/                           原厂固件完整备份（mtd0–mtd5、整片 8MiB、U-Boot failsafe dump；只读，勿覆盖）
+├─ .gitignore / .gitattributes       忽略 build/ 等生成物；统一 LF / 二进制标记
+├─ backup/                           备份与保留记录（只读，勿覆盖）
+│  ├─ mtd0_zloader.bin / mtd1..mtd5.bin / flash_full_8MiB.bin / flash_dump_*.bin  原厂完整备份
+│  ├─ recovery-p2/                   默认恢复平台 P2 构建记录与 u-boot-diag-p2.bin
+│  └─ stock-uboot-re/                stock U-Boot 反编译分析产物
+├─ src/                              全部源码
+│  ├─ *.c / puff.h                   固件 C 源码：init_v3.c、plugin-mgr.c、webd.c、wifi-manage-v3.c、
+│  │                                 puff.c/puff.h、adb_libnvram_stub.c、swapon.c、mtdflash.c
+│  ├─ web/                           Web 控制台前端源码：index.html、style.css、app.js
+│  ├─ plugins/                       插件源码（目录名 = 小写插件 ID；PLUGIN.CFG 版本在每次修改时递增）
+│  │  ├─ wifi/                       WIFI 插件 v2（PLUGIN.CFG、run.sh、default.cfg、panel.js、ui.html、wifi-manage、wpa_supplicant、LIB/）
+│  │  ├─ web/                        WEB 插件种子 v2（PLUGIN.CFG health_port=80、run.sh；打包时加入 resources/prebuilt/webd）
+│  │  ├─ ssh/                        SSH 插件 v1（dropbear、dropbear_ed25519_host_key、run.sh；未修改）
+│  │  └─ adb/                        ADB 插件 v2（adbd、run.sh 日志包装器、LIB/ 含内存版 libnvram.so）
+│  └─ recovery/                      R1869Y 恢复平台（U-Boot Web Failsafe）改动源码快照与构建说明
+├─ resources/                        构建输入与第三方资源（不直接修改）
+│  ├─ vendor/                        原厂 busybox / uClibc / AIC 固件 / wpa_supplicant / adbd / 库文件
+│  ├─ prebuilt/                      预编译 init_v3/plugin-mgr/webd/... 与 plugin-web.zip（26,477 B）
+│  ├─ inputs/v9_base/                v10 重建基准输入（mtd0 v9 表 + mtd1/mtd2/mtd3）
+│  ├─ overlay/                       /etc 覆盖文件与启动脚本（br0 10.11.11.1、udhcpd 10.11.11.100~200、首启播种 web.xil/页面）
+│  └─ sqfs-ng/                       gensquashfs / rdsquashfs 工具
+├─ tools/                            构建与刷机工具
+│  ├─ xil_pack.py                    .xil 工具：pack / verify / inspect / unpack / list（纯 Python 标准库）
+│  ├─ build/                         Python 构建脚本与说明（README.md）
+│  │  ├─ pack_web.py                 src/web/ → resources/prebuilt/plugin-web.zip
+│  │  ├─ make_plugin_packages.py     src/plugins/ → release/packages/*.xil + checksums.txt
+│  │  ├─ make_rootfs_v3.py           → build/out/mtd4_rootfs_clean_576k.bin
+│  │  ├─ build_v10_images.py         → release/v10/*（整片与 mtd0–mtd5 镜像）
+│  │  ├─ preview_web.py              → docs/plugin-web-preview.html
+│  │  └─ make_userdata_jffs2.py / build_plugins_v3.py / gen_hostkey.py / jffs2_scan.py / pack_recovery.py
+│  └─ flash/                         Windows 刷机工具与引导文件（README.md / checksums.txt）
+├─ release/                          全部发布产物
+│  ├─ packages/                      .xil 包：wifi.xil v2 / web.xil v2 / ssh.xil v1 / adb.xil v2 + checksums.txt
+│  └─ v10/                           v10 发布镜像：整片 8MiB、mtd0–mtd5 分区镜像与 checksums.txt
 ├─ docs/                             文档、报告与离线预览
 │  ├─ XIL-PACKAGE-FORMAT.md          .xil（XIL1869Y）格式、配置/扩展机制与插件开发规范（含版本递增规则）
 │  ├─ NOTES-启动链踩坑记录.md        根因分析、内核地址/调用链、踩坑清单、v6–v10 改造验证记录
@@ -17,38 +49,7 @@ R1869Y/
 │  ├─ resource-layout-report.html    v10 Flash 分区布局、资源占用与 userdata 空间回收检查（单文件离线）
 │  ├─ stock-uboot-reverse-report.html stock U-Boot（mtd2）与 zloader 校验链逆向报告（单文件离线）
 │  ├─ plugin-web-preview.html        Web 控制台离线预览（单文件，模拟数据与交互，无外链）
-│  ├─ v10-plugin-report.html         v10 插件包/本地配置/Web 设置与文件管理/WiFi/cache 配额/取消 U 盘/控制台实机验证报告
-│  └─ artifacts/                     随项目保留的分析产物（recovery-p2/ 默认恢复平台记录、stock-uboot-re/ 反编译产物）
-├─ firmware/
-│  └─ v10/                           v10 发布镜像：整片 8MiB、mtd0–mtd5 分区镜像与 checksums.txt
-├─ src/                              全部源码
-│  ├─ *.c / puff.h                   固件 C 源码：init_v3.c、plugin-mgr.c、webd.c、wifi-manage-v3.c、
-│  │                                 puff.c/puff.h、adb_libnvram_stub.c、swapon.c、mtdflash.c
-│  ├─ web/                           Web 控制台前端源码：index.html、style.css、app.js
-│  └─ plugins/                       插件源码（目录名 = 小写插件 ID；PLUGIN.CFG 版本在每次修改时递增）
-│     ├─ wifi/                       WIFI 插件 v2（PLUGIN.CFG、run.sh、default.cfg、panel.js、ui.html、wifi-manage、wpa_supplicant、LIB/）
-│     ├─ web/                        WEB 插件种子 v2（PLUGIN.CFG health_port=80、run.sh；打包时加入 resources/prebuilt/webd）
-│     ├─ ssh/                        SSH 插件 v1（dropbear、dropbear_ed25519_host_key、run.sh；未修改）
-│     └─ adb/                        ADB 插件 v2（adbd、run.sh 日志包装器、LIB/ 含内存版 libnvram.so）
-├─ resources/                        构建输入与第三方资源
-│  ├─ vendor/                        原厂 busybox / uClibc / AIC 固件 / wpa_supplicant / adbd / 库文件
-│  ├─ prebuilt/                      预编译 init_v3/plugin-mgr/webd/... 与 plugin-web.zip（26,477 B）
-│  ├─ inputs/v9_base/                v10 重建基准输入（mtd0 v9 表 + mtd1/mtd2/mtd3）
-│  ├─ overlay/                       /etc 覆盖文件与启动脚本（br0 10.11.11.1、udhcpd 10.11.11.100~200、首启播种 web.xil/页面）
-│  └─ sqfs-ng/                       gensquashfs / rdsquashfs 工具
-├─ recovery/                         R1869Y 恢复平台（U-Boot Web Failsafe）改动源码快照与构建说明
-├─ tools/                            构建与刷机工具
-│  ├─ xil_pack.py                    .xil 工具：pack / verify / inspect / unpack / list（纯 Python 标准库）
-│  ├─ build/                         Python 构建脚本与说明（README.md）
-│  │  ├─ pack_web.py                 src/web/ → resources/prebuilt/plugin-web.zip
-│  │  ├─ make_plugin_packages.py     src/plugins/ → dist/packages/*.xil + checksums.txt
-│  │  ├─ make_rootfs_v3.py           → build/out/mtd4_rootfs_clean_576k.bin
-│  │  ├─ build_v10_images.py         → build/out/v10/*（整片与 mtd0–mtd5 镜像）
-│  │  ├─ preview_web.py              → docs/plugin-web-preview.html
-│  │  └─ make_userdata_jffs2.py / build_plugins_v3.py / gen_hostkey.py / jffs2_scan.py / pack_recovery.py
-│  └─ flash/                         Windows 刷机工具与引导文件（README.md / checksums.txt）
-├─ dist/
-│  └─ packages/                      构建发布的 .xil 包：wifi.xil v2 / web.xil v2 / ssh.xil v1 / adb.xil v2 + checksums.txt
+│  └─ v10-plugin-report.html         v10 插件包/本地配置/Web 设置与文件管理/WiFi/cache 配额/取消 U 盘/控制台实机验证报告
 └─ build/                            构建中间产物（.gitignore；out/、work/ 可重新生成）
 ```
 
@@ -63,7 +64,7 @@ R1869Y/
 | mtd4 | rootfs | 0x408000 | **576K** | **18** | 只读 SquashFS（v10 **569,344 B / 556.0 KiB / 96.5%**，0xFF 余量 20 KiB / 0.625 块；含 plugin-mgr 106,904 B、`web.xil` 种子〔内含 webd 86,292 B、新控制台与 `panel.js` 通用界面扩展支持〕、无 `usbdisk.img`） |
 | mtd5 | userdata | 0x498000 | **3488K** | **109** | JFFS2 rw（原 3424K/107 块 @0x4A8000 前移 64K 并吞掉间隙；当前设备已刷入上一版整片并热更新 `wifi.xil`/`adb.xil`/`style.css`：userdata 已用 **1024 KiB / 可用 2,464 KiB，29.4%**（JFFS2 默认镜像 4 插件 + `wifi.cfg`，首启已播种页面/web.xil；Web 保存 `wifi.cfg` 后略有变化），JFFS2 实时略有波动；`plugins/{ssh,adb,wifi,web}.xil` + `wifi.cfg`、`cache/{ssh,adb,wifi,web}/` 空缓存目录、`srv/web` 新控制台、`srv/.web_seeded`、`etc_rw/psnv` NV 状态；无 `srv/packages`、`srv/plugins`、`usbdisk.img`） |
 
-最终镜像在 `firmware/v10/`，校验值见 `firmware/v10/checksums.txt`：
+最终镜像在 `release/v10/`，校验值见 `release/v10/checksums.txt`：
 - 整片 `flash_v10_full_8MiB.bin` MD5 `1ae8f95c349ba2134040c1d9ad7227a7`（mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000，分区连续占满 8MiB，无未分配间隙；userdata 预置 ssh/web/wifi/adb 四个默认插件与 `wifi.cfg`）
 - mtd0 `mtd0_v10_table.bin`（USB 启动窗口 0x58，rootfs 576K + userdata 0x498000/3488K）MD5 `c3df06b2beea016dbe16bb054c52b9c4`；原始 0x5A `mtd0_v10_table_orig.bin` MD5 `56dccfb257e8c2dbaa1c8e0f5c646f2c`
 - mtd1 `afbe59981c2c9e075695c0f8d27837b3`；mtd2 `8edf4b305ae84497e3011dc47b4bf257`；mtd3 `b338e268ddb75f8999dcabf4483a8056`
@@ -75,7 +76,7 @@ R1869Y/
 完整规格见 [docs/XIL-PACKAGE-FORMAT.md](docs/XIL-PACKAGE-FORMAT.md)。
 
 - **自定义 `.xil`（`XIL1869Y` v1）**：128 字节文件头（魔数 `XIL1869Y`、版本、清单长度、文件数、flags、payload 偏移/未压缩长度/存储长度、清单与 payload 双 SHA-256）+ UTF-8 清单（必须 `system=R1869Y`）+ payload。`flags bit0=1` 表示 payload 为 raw DEFLATE 压缩；`payload_sha256` 对未压缩数据计算；单包总大小 ≤2 MiB、解压后 payload ≤2 MiB、≤64 文件。清单支持 `id/name/version/entry/autostart/health_port/cfg/cfg_default/file=...`。
-- **压缩**：`tools/xil_pack.py` 默认 raw DEFLATE（`--no-compress` 可关闭）；`plugin-mgr` 内置 zlib 许可的 `puff` 在启用时**内存解压**并校验每文件+整体 SHA-256。预置包（`dist/packages/`，当前版本 wifi v2 / web v2 / adb v2 / ssh v1）：`wifi.xil` **484,160 B**（v2，MD5 `33749406a73f4e5a9aef956648f81148`，含 `default.cfg`、`panel.js` 9,350 B、`ui.html` 14,062 B 与内置服务的 `wifi-manage` 89,488 B）、`ssh.xil` 240,653 B（v1）、`adb.xil` **52,029 B**（v2，MD5 `6a8a0fdd2cdefd0352a3fe98f99bca2a`，run.sh 日志包装脚本 883 B）、`web.xil` **47,449 B**（v2，MD5 `c4b3024fa92a627f9a81932818d804d4`，含 webd 86,292 B 与 run.sh）；包体约为原始 payload 的 50–55%。
+- **压缩**：`tools/xil_pack.py` 默认 raw DEFLATE（`--no-compress` 可关闭）；`plugin-mgr` 内置 zlib 许可的 `puff` 在启用时**内存解压**并校验每文件+整体 SHA-256。预置包（`release/packages/`，当前版本 wifi v2 / web v2 / adb v2 / ssh v1）：`wifi.xil` **484,160 B**（v2，MD5 `33749406a73f4e5a9aef956648f81148`，含 `default.cfg`、`panel.js` 9,350 B、`ui.html` 14,062 B 与内置服务的 `wifi-manage` 89,488 B）、`ssh.xil` 240,653 B（v1）、`adb.xil` **52,029 B**（v2，MD5 `6a8a0fdd2cdefd0352a3fe98f99bca2a`，run.sh 日志包装脚本 883 B）、`web.xil` **47,449 B**（v2，MD5 `c4b3024fa92a627f9a81932818d804d4`，含 webd 86,292 B 与 run.sh）；包体约为原始 payload 的 50–55%。
 - **存放方式**：
   - 仅本地包：`/mnt/userdata/plugins/<名字>.xil` + 同名 `<名字>.cfg`（Web 上传固定 `<id>.xil`；ID/包名统一小写；同一 ID 多包取版本/修改时间最新）。
   - **旧格式本地目录 `/mnt/userdata/srv/plugins/<ID>/` 兼容已彻底移除**：`plugin-mgr` 不再扫描/创建该目录，`boot` 启动时清理空的遗留 `srv/plugins`；不再使用 `/mnt/userdata/srv/packages`。
@@ -92,26 +93,26 @@ R1869Y/
 - **web 本地包预置**：rootfs `/usr/share/packages/web.xil`（**47,449 B，MD5 `c4b3024f…`**）；首次启动（无 `/mnt/userdata/srv/.web_seeded`）由 `/etc/init.d/boot` 把 `/usr/share/web/*` 复制到 `/mnt/userdata/srv/web/`、`web.xil` 复制到 `/mnt/userdata/plugins/web.xil`。当前设备为 `/mnt/userdata/plugins/{adb,ssh,web,wifi}.xil + wifi.cfg` + `/mnt/userdata/srv/web` 三文件；`srv/packages` 与 `srv/plugins` 已删除。**整片刷写会写入预置默认 userdata 镜像**（含 `adb/ssh/web/wifi.xil` 与 `wifi.cfg`），首启自动播种 `srv/web` 页面与 `web.xil`（内容与预置一致）；仅刷 rootfs 时保留现有 userdata，不覆盖已有插件/配置。
 - **新版深色“插件控制台”**：`resources/prebuilt/plugin-web.zip` **26,477 B**（MD5 `1d50364905cf3edb4ef6e5376d6cfa73`）；解压 app.js 44,383（MD5 `4b7c02cdc54e29d44883993d66f30955`，动态读取 mtd5 `blocks`、插件设置 iframe 与 `panel.js` 通用扩展加载）/ index.html 5,476（MD5 `1867117522d0537cece3710b8c1c7b00`，含 header-left/header-right/plugins-bar/files-bar/page-top/page-bottom/footer 通用槽位）/ style.css 19,909（MD5 `c60a204fa2fff8091632831881d97d21`，槽位 `.slot` 与插件 iframe 高度 `min(66vh,500px)`），合计 69,768 B。列表列已改为插件名称/版本/运行状态/PID·内存/包大小/自动启动/连续失败/启用/操作， **移除“来源”列与“筛选插件来源”下拉**（详情同步移除“来源”行，全部为本地包）。CPU 保留连续进度条。插件扩展：`panel.js` 通过通用 API `api.mount` 可挂载到命名槽位或任意 CSS 选择器，支持 `api.style`、事件、清理与 `api.openSettings`；WiFi 插件在右上角显示状态图标，悬浮显示连接信息与流量。内存外环显示已用、缓存和空闲，内环按各运行插件的内存用量分配，悬停时与插件列表双向高亮。存储环显示已用和可用空间。功能：插件管理/系统监控/**文件管理**三页、上传 `.xil`/拖拽、操作列采用细线图标（设置/启停/日志/重载/详情），可选操作在最左侧、**包大小列**、`PID / 内存` 两行、内存双环图、资源明细、插件详情**左右两栏**（含包大小/**压缩率**/配置文件/暂存目录，右侧 `├─/└─` 目录树）、**插件设置**（包内含 `ui.html` 的插件动态加载自带界面，WiFi 界面含“搜索附近 WiFi”选 SSID；其他 `cfg=1` 插件文本编辑；保存 / 保存并重载）、**文件管理**（默认进入 `/mnt/userdata/plugins`；面包屑/上一级、上传/下载、新建文件夹/重命名/删除、文本编辑；两级进度条=整分区/当前目录占用组合，悬停高亮固定浮层且不改布局；文件夹计算大小）、闪存分区表列=设备/分区/容量（块数）/占总 NAND/使用率/剩余空间（块，1 位小数，不足 1 块显示 `<1块`）/挂载点/权限。
 - **内存监控**：`plugin-mgr` 汇总 `/proc/<pid>/stat` 中插件进程组/会话 RSS（`mem_kb`/`procs`）；当前设备 SSH ~212 KiB、web ~176 KiB、wifi ~112 KiB、adb ~968 KiB（含包装 shell 与 adbd 同会话进程）；`/api/system` 提供 total/free/buffers/cached/avail/used/Swap + `anon/shmem/slab/sreclaim/sunreclaim/kernel_stack/page_tables`。
-- **预置包**：`dist/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（`tools/build/make_plugin_packages.py` 生成；版本：wifi v2 / web v2 / adb v2 / ssh v1）。SSH `run.sh` 使用 `/tmp/run/dropbear.pid`，WIFI 插件清单 `cfg=1` + `cfg_default=default.cfg`，`run.sh` 设置 `WM_WPA`/`WM_UI` 并启动 `wifi-manage`；`wifi-manage`（89,488 B，MD5 `18036a846ee5e7ccbf1a2663adba2052`）启动时对 `/dev/wifi_device` 执行 `ioctl(fd, 1UL, 0)` 创建 `wlan0`/`wlan0-vxd`，读取 `$PLUGIN_CFG` 本地配置（`/mnt/userdata/plugins/wifi.cfg`），配置有效时启动 `wpa_supplicant`（nl80211）+ `udhcpc`；未配置/配置无效时仍以无 network 的扫描配置保持 `wpa_supplicant` 运行，供 Web 扫描附近 WiFi；内置 HTTP/UNIX socket 服务（`/tmp/run/plugin-wifi.sock`）提供 `ui.html`、`/api/scan`（监听 `CTRL-EVENT-SCAN-RESULTS` 等待扫描完成，双遍扫描合并 + 90 秒最近结果缓存，扫描期间返回 `scanning:true`，完成后返回完整稳定列表）与 `/api/status`（读取 wpa STATUS/SIGNAL_POLL、接口 IP/掩码/网关、进程状态与 `/proc/net/dev` 流量计数，返回 configured/config_ssid/wpa_state/ssid/bssid/freq/signal/ip/gateway/rx_bytes/tx_bytes/rx_packets/tx_packets/wpa_running/udhcpc_running 等）；WIFI 包内另含 `panel.js` 9,350 B（右上角状态图标 + 悬浮连接信息/流量卡片，鼠标可移入驻留）与 `ui.html` 14,062 B（配置表单与扫描列表）；WiFi 日志统一合并到 `/tmp/log/plugin-wifi.log`（wifi-manage + wpa_supplicant + udhcpc，面板“日志”可见）。ADB 插件 `run.sh` 为日志包装脚本（883 B）：记录启动、`/dev/android_adb` 状态、USB gadget 状态变化、停止/退出日志到 `/tmp/log/plugin-adb.log`，并把 adbd 自身 `/tmp/adb.log` 软链到该日志（adbd stdout/stderr 静默）；ADB 包内 `LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B），替代原厂依赖 NV 服务消息队列的库，解决 adbd 启动阻塞导致的 `offline`；`web.xil` 内 `webd` 86,292 B（MD5 `0ecbf4d977a40f2c93278a473fc70182`）提供配置/文件管理/文件夹大小、目录占用、mtd `blocks`、`/api/panel/<id>.js` 与通用插件 UI 代理 API。
+- **预置包**：`release/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（`tools/build/make_plugin_packages.py` 生成；版本：wifi v2 / web v2 / adb v2 / ssh v1）。SSH `run.sh` 使用 `/tmp/run/dropbear.pid`，WIFI 插件清单 `cfg=1` + `cfg_default=default.cfg`，`run.sh` 设置 `WM_WPA`/`WM_UI` 并启动 `wifi-manage`；`wifi-manage`（89,488 B，MD5 `18036a846ee5e7ccbf1a2663adba2052`）启动时对 `/dev/wifi_device` 执行 `ioctl(fd, 1UL, 0)` 创建 `wlan0`/`wlan0-vxd`，读取 `$PLUGIN_CFG` 本地配置（`/mnt/userdata/plugins/wifi.cfg`），配置有效时启动 `wpa_supplicant`（nl80211）+ `udhcpc`；未配置/配置无效时仍以无 network 的扫描配置保持 `wpa_supplicant` 运行，供 Web 扫描附近 WiFi；内置 HTTP/UNIX socket 服务（`/tmp/run/plugin-wifi.sock`）提供 `ui.html`、`/api/scan`（监听 `CTRL-EVENT-SCAN-RESULTS` 等待扫描完成，双遍扫描合并 + 90 秒最近结果缓存，扫描期间返回 `scanning:true`，完成后返回完整稳定列表）与 `/api/status`（读取 wpa STATUS/SIGNAL_POLL、接口 IP/掩码/网关、进程状态与 `/proc/net/dev` 流量计数，返回 configured/config_ssid/wpa_state/ssid/bssid/freq/signal/ip/gateway/rx_bytes/tx_bytes/rx_packets/tx_packets/wpa_running/udhcpc_running 等）；WIFI 包内另含 `panel.js` 9,350 B（右上角状态图标 + 悬浮连接信息/流量卡片，鼠标可移入驻留）与 `ui.html` 14,062 B（配置表单与扫描列表）；WiFi 日志统一合并到 `/tmp/log/plugin-wifi.log`（wifi-manage + wpa_supplicant + udhcpc，面板“日志”可见）。ADB 插件 `run.sh` 为日志包装脚本（883 B）：记录启动、`/dev/android_adb` 状态、USB gadget 状态变化、停止/退出日志到 `/tmp/log/plugin-adb.log`，并把 adbd 自身 `/tmp/adb.log` 软链到该日志（adbd stdout/stderr 静默）；ADB 包内 `LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B），替代原厂依赖 NV 服务消息队列的库，解决 adbd 启动阻塞导致的 `offline`；`web.xil` 内 `webd` 86,292 B（MD5 `0ecbf4d977a40f2c93278a473fc70182`）提供配置/文件管理/文件夹大小、目录占用、mtd `blocks`、`/api/panel/<id>.js` 与通用插件 UI 代理 API。
 
 ## 软件重启进 BootLoader（19D2:0256，无需短接）
 
 - zloader 第 3 字节 = `0x58`（v10 沿用 v9）使每次冷启动先枚举 `19D2:0256` 约 **8.1 秒**，PC 不接管则自动进入正常 Linux（`19D2:0581`，`http://10.11.11.1/`）。Linux 内核写保护 mtd0/mtd2（EROFS），只能经恢复平台修改。
 - 一键进入恢复平台：`cd tools\flash; python .\boot_to_bootloader.py --host 10.11.11.1`（先起监听 → SSH `sync; reboot -f` → 8 秒窗口下载 `openloader.bin`+`u-boot-diag.bin` 到 RAM → Web Failsafe `http://10.11.11.1/`）。`--wait-only` 仅监听；偶发下载后 RNDIS 未枚举时冷插拔重试。
-- 恢复无窗口正常启动（可选）：恢复平台下 `python .\zloader_usb_boot.py restore` 写回 `firmware/v10/mtd0_v10_table_orig.bin`（0x5A）；`enable` 再开启。不要调用恢复平台 `/backup?part=zloader`（会挂起）。
+- 恢复无窗口正常启动（可选）：恢复平台下 `python .\zloader_usb_boot.py restore` 写回 `release/v10/mtd0_v10_table_orig.bin`（0x5A）；`enable` 再开启。不要调用恢复平台 `/backup?part=zloader`（会挂起）。
 
 ## 恢复平台（R1869Y 专用 Web Failsafe v8）
 
 `tools/flash/u-boot-diag.bin`（**P2：117,096 B，MD5 `672b956964cb95ef737dd44a70364f93`**）由 BootLoader 下载到 RAM 运行，不写 Flash；设备 IP `10.11.11.1`，DHCP 池 `10.11.11.100~200`，RNDIS `0D00:0721`；页面保留固件刷写/备份/闪存分区。PC RNDIS 网卡固定静态 `10.11.11.100/24`（无网关）。
 
 - 已知限制：`/flash_chunk` 幂等缓存只按 `mode/地址/长度` 判断，连续刷写同尺寸 rootfs 会被误判重试；`flash_rootfs_chunk.py` 已改为两遍 multipart：`mode=erase`+`len` → `mode=write`+数据块，并回读 `/backup?part=rootfs` 校验。
-- **P2 默认恢复平台**：**117,096 B**（128K 余 **13,976 B**；160K 余 46,744 B），MD5 `672b956964cb95ef737dd44a70364f93`，SHA-256 `f7ac3e72ae5b90a2a110050dca4d219d48b1f9678990ee0904cf514576726e60`（同 `docs/artifacts/recovery-p2/u-boot-diag-p2.bin`）；用极简 first-fit 分配器替换 dlmalloc，保留全部 `printf/vprintf` 日志并直写 PL011 `uart1 @ 0x1408000`（沿用 DTS `skip-init`，无额外日志缓冲/Web 日志接口），去掉通用 console/stdio/DM serial 栈、`exports/jumptable` 与 display 初始化；所有 Failsafe 路由/页面不变，`.rel.dyn` 0 字节；已通过 BootLoader 下载到 RAM 实测（Web Failsafe 约 0.5s 就绪、最终 v10 动态分区表、页面 gzip、120 次 GET 无错、只读备份全通过，raw 切片与各分区逐一一致，**未写 Flash**）。P2 刷写路径尚未实测；详见 `docs/NOTES-启动链踩坑记录.md` 11.20、`docs/artifacts/recovery-p2/build-info.txt`。
+- **P2 默认恢复平台**：**117,096 B**（128K 余 **13,976 B**；160K 余 46,744 B），MD5 `672b956964cb95ef737dd44a70364f93`，SHA-256 `f7ac3e72ae5b90a2a110050dca4d219d48b1f9678990ee0904cf514576726e60`（同 `backup/recovery-p2/u-boot-diag-p2.bin`）；用极简 first-fit 分配器替换 dlmalloc，保留全部 `printf/vprintf` 日志并直写 PL011 `uart1 @ 0x1408000`（沿用 DTS `skip-init`，无额外日志缓冲/Web 日志接口），去掉通用 console/stdio/DM serial 栈、`exports/jumptable` 与 display 初始化；所有 Failsafe 路由/页面不变，`.rel.dyn` 0 字节；已通过 BootLoader 下载到 RAM 实测（Web Failsafe 约 0.5s 就绪、最终 v10 动态分区表、页面 gzip、120 次 GET 无错、只读备份全通过，raw 切片与各分区逐一一致，**未写 Flash**）。P2 刷写路径尚未实测；详见 `docs/NOTES-启动链踩坑记录.md` 11.20、`backup/recovery-p2/build-info.txt`。
 - 旧版 P0/P1 候选、旧恢复 U-Boot 备份以及历史版本镜像（v6–v9）已清理，仅保留当前 P2 与 `backup/` 原厂备份。
 
 ## 刷机与回滚
 
-- 整片刷写：BootLoader/恢复平台就绪后在 `tools\flash` 执行 `python .\flash_full.py`（默认 `firmware/v10/flash_v10_full_8MiB.bin`，MD5 `1ae8f95c…`，最终布局 mtd4 576K + mtd5 3488K/109 块 @0x498000，无间隙），写后彻底拔掉 USB 等 2 秒再插回冷启动（userdata 为预置默认镜像：自带 ssh/web/wifi/adb 四个 `.xil` 与 `wifi.cfg`；首启自动播种页面与 `/mnt/userdata/plugins/web.xil`，默认四个插件即自动运行）。
-- 仅刷 rootfs：恢复平台下 `python .\flash_rootfs_chunk.py`（默认 `firmware/v10/mtd4_rootfs_clean_576k.bin`，MD5 `51c16b9d…`，589,824 B = 576K）；最终刷写实测 `ROOTFS_VERIFY_OK`（erase 1,891 ms、write 1,622 ms）；不改分区表/userdata/zloader，写后需冷插拔。**v10 最终分区表**：mtd4 576K/18 块 @0x408000 + mtd5 3488K/109 块 @0x498000（原 64K 间隙并入 userdata）；mtd0 最终表（MD5 `c3df06b2…`）经恢复平台 `/upload zloader` + `/flash_step` 写入（erase 132 ms / write 69 ms），userdata 旧 3424K JFFS2 内容 + 末尾 2 个 cleanmarker 块组成 3,571,712 B 迁移镜像（MD5 `ee9ed162…`），先以 `/flash_chunk part=raw` 在偏移 `0x498000` 擦除（erase 11,611 ms）+ 分块写入（约 16.5 s）并回读校验一致，再写新 mtd0；冷启动 `/proc/mtd` 确认 mtd4=00090000、mtd5=00368000。旧 userdata 已有 `.web_seeded` 时不会重播 `srv/web` 与 `web.xil`，需热更新或整片刷写。
+- 整片刷写：BootLoader/恢复平台就绪后在 `tools\flash` 执行 `python .\flash_full.py`（默认 `release/v10/flash_v10_full_8MiB.bin`，MD5 `1ae8f95c…`，最终布局 mtd4 576K + mtd5 3488K/109 块 @0x498000，无间隙），写后彻底拔掉 USB 等 2 秒再插回冷启动（userdata 为预置默认镜像：自带 ssh/web/wifi/adb 四个 `.xil` 与 `wifi.cfg`；首启自动播种页面与 `/mnt/userdata/plugins/web.xil`，默认四个插件即自动运行）。
+- 仅刷 rootfs：恢复平台下 `python .\flash_rootfs_chunk.py`（默认 `release/v10/mtd4_rootfs_clean_576k.bin`，MD5 `51c16b9d…`，589,824 B = 576K）；最终刷写实测 `ROOTFS_VERIFY_OK`（erase 1,891 ms、write 1,622 ms）；不改分区表/userdata/zloader，写后需冷插拔。**v10 最终分区表**：mtd4 576K/18 块 @0x408000 + mtd5 3488K/109 块 @0x498000（原 64K 间隙并入 userdata）；mtd0 最终表（MD5 `c3df06b2…`）经恢复平台 `/upload zloader` + `/flash_step` 写入（erase 132 ms / write 69 ms），userdata 旧 3424K JFFS2 内容 + 末尾 2 个 cleanmarker 块组成 3,571,712 B 迁移镜像（MD5 `ee9ed162…`），先以 `/flash_chunk part=raw` 在偏移 `0x498000` 擦除（erase 11,611 ms）+ 分块写入（约 16.5 s）并回读校验一致，再写新 mtd0；冷启动 `/proc/mtd` 确认 mtd4=00090000、mtd5=00368000。旧 userdata 已有 `.web_seeded` 时不会重播 `srv/web` 与 `web.xil`，需热更新或整片刷写。
 - 原厂回滚：整片刷写 `backup/flash_full_8MiB.bin`（MD5 `f91bf33deebb8aa4d829de8142f9e551`）。
 - 历史版本 v6–v9、旧版 576K/3424K 回滚包及旧恢复平台备份已清理；`backup/` 是唯一保留的原厂回滚来源。
 
@@ -145,12 +146,12 @@ R1869Y/
 cd tools\build
 # 修改 src/web/ 后重打压缩包（需 Node + Terser、Python minify-html）：
 python .\pack_web.py --terser <terser bin>
-python .\make_plugin_packages.py     # 重新生成 dist\packages\*.xil
+python .\make_plugin_packages.py     # 重新生成 release\packages\*.xil
 python .\make_rootfs_v3.py           # 设置 ZIG=zig.exe 会重编 plugin-mgr/webd/init
 python .\build_v10_images.py
 python .\preview_web.py
 ```
-输出在 `build/out/`（v10 在 `build/out/v10/`）；确认后手工复制 `build\out\v10\*` 到 `firmware\v10\`。重建 v10 所需的基准输入（mtd0 v9 表、mtd1/mtd2/mtd3）已存放在 `resources/inputs/v9_base/`，不再依赖已清理的 `firmware/v9/`。`make_rootfs_v3.py` 每次运行 `/etc/shadow` 随机 salt 会改变 rootfs md5（密码仍 `r1869y`）；当前离线构建 rootfs md5 为 `51c16b9d64407a5e6e1dbcfa0e6128e6`（`mtd4_rootfs_clean_576k.bin`，SquashFS 569,344 B / 556.0 KiB，占 576K 分区 96.5%）。`build_v10_images.py` 会把 mtd0 表的 rootfs 条目缩为 0x090000、userdata 条目改为 0x498000/0x368000，并通过 `make_userdata_jffs2.py` 生成预置 3488K/109 块 userdata 默认 JFFS2 镜像（`plugins/{adb,ssh,web,wifi}.xil` + `wifi.cfg`，分区连续占满 8MiB，无间隙）；首启仍播种 `web.xil`/页面到 `/mnt/userdata/plugins` 与 `/mnt/userdata/srv/web`，整片刷写后无需手工补插件。当前离线 firmware/v10（v2 插件版）已重建：rootfs `51c16b9d…`、默认 userdata `822f4f7b…`、整片 `1ae8f95c…`；**新整片/rootfs 尚未刷入设备**，设备当前仍运行上一轮热更新的 wifi/web 插件（`168a47ce…`/`d5d3b4a4…`）与旧 rootfs，保留 `wifi.cfg`（125 B，`04ef3086…`）。本次同时把项目目录整理为标准布局（`src/` 含固件 C 源码、`src/web/`、`src/plugins/<小写 id>/`，以及 `resources/`、`tools/`、`dist/packages/`、`build/`）并提升插件版本（wifi v2 / web v2 / adb v2，ssh v1 未改），版本递增规则已写入 `docs/XIL-PACKAGE-FORMAT.md` 第 4 节插件开发规范。
+输出在 `build/out/`（v10 在 `build/out/v10/`）；确认后手工复制 `build\out\v10\*` 到 `release\v10\`。重建 v10 所需的基准输入（mtd0 v9 表、mtd1/mtd2/mtd3）已存放在 `resources/inputs/v9_base/`，不再依赖已清理的 `firmware/v9/`。`make_rootfs_v3.py` 每次运行 `/etc/shadow` 随机 salt 会改变 rootfs md5（密码仍 `r1869y`）；当前离线构建 rootfs md5 为 `51c16b9d64407a5e6e1dbcfa0e6128e6`（`mtd4_rootfs_clean_576k.bin`，SquashFS 569,344 B / 556.0 KiB，占 576K 分区 96.5%）。`build_v10_images.py` 会把 mtd0 表的 rootfs 条目缩为 0x090000、userdata 条目改为 0x498000/0x368000，并通过 `make_userdata_jffs2.py` 生成预置 3488K/109 块 userdata 默认 JFFS2 镜像（`plugins/{adb,ssh,web,wifi}.xil` + `wifi.cfg`，分区连续占满 8MiB，无间隙）；首启仍播种 `web.xil`/页面到 `/mnt/userdata/plugins` 与 `/mnt/userdata/srv/web`，整片刷写后无需手工补插件。当前离线 release/v10（v2 插件版）已重建：rootfs `51c16b9d…`、默认 userdata `822f4f7b…`、整片 `1ae8f95c…`；**新整片/rootfs 尚未刷入设备**，设备当前仍运行上一轮热更新的 wifi/web 插件（`168a47ce…`/`d5d3b4a4…`）与旧 rootfs，保留 `wifi.cfg`（125 B，`04ef3086…`）。本次同时把项目目录精简为标准布局：全部源码在 `src/`（固件 C 源码、`src/web/`、`src/plugins/<小写 id>/`、`src/recovery/`），构建资源在 `resources/`，工具在 `tools/`，全部发布产物在 `release/`（`release/v10/` 镜像、`release/packages/` 的 `.xil` 包），原厂备份与保留记录统一在 `backup/`，文档在 `docs/`，中间产物在 `build/`（gitignore）；顶层仅保留 `src/ resources/ tools/ release/ backup/ docs/ build/`。同时提升插件版本（wifi v2 / web v2 / adb v2，ssh v1 未改），版本递增规则已写入 `docs/XIL-PACKAGE-FORMAT.md` 第 4 节插件开发规范。
 
 ## 已知遗留问题
 

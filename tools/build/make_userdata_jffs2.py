@@ -10,7 +10,7 @@ matching the previous blank userdata image behavior.
 
 Usage:
   python make_userdata_jffs2.py OUT.bin [BLOCKS]
-  (imported by build_v10_images.py; inputs are dist/packages/*.xil and
+  (imported by build_v10_images.py; inputs are release/packages/*.xil and
    src/plugins/wifi/default.cfg from the project tree)
 """
 import hashlib
@@ -126,7 +126,7 @@ def build_plugins_image(plugin_files, blocks=109):
 
 
 def default_entries():
-    pkg_dir = os.path.join(ROOT, "dist", "packages")
+    pkg_dir = os.path.join(ROOT, "release", "packages")
     entries = []
     for pid in PLUGIN_IDS:
         path = os.path.join(pkg_dir, pid + ".xil")

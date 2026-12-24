@@ -2,8 +2,8 @@ import hashlib, os, sys, time
 import requests
 
 BASE = "http://10.11.11.1"
-# 默认刷写项目 firmware/v10 下的最新整片镜像；也可命令行传入镜像路径
-DEFAULT_IMG = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "firmware", "v10", "flash_v10_full_8MiB.bin"))
+# 默认刷写项目 release/v10 下的最新整片镜像；也可命令行传入镜像路径
+DEFAULT_IMG = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "release", "v10", "flash_v10_full_8MiB.bin"))
 IMG = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_IMG
 s = requests.Session(); s.trust_env = False
 def md5(b): return hashlib.md5(b).hexdigest()

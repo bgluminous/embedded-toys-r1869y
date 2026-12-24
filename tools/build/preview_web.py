@@ -345,9 +345,9 @@ def main():
     ui = open(ui_path, encoding="utf-8").read()
     panel_path = os.path.join(ROOT, "src", "plugins", "wifi", "panel.js")
     panel = open(panel_path, encoding="utf-8").read()
-    pkg_path = os.path.join(ROOT, "dist", "packages", "wifi.xil")
+    pkg_path = os.path.join(ROOT, "release", "packages", "wifi.xil")
     pkg_size = os.path.getsize(pkg_path) if os.path.isfile(pkg_path) else 0
-    web_pkg_path = os.path.join(ROOT, "dist", "packages", "web.xil")
+    web_pkg_path = os.path.join(ROOT, "release", "packages", "web.xil")
     web_pkg_size = os.path.getsize(web_pkg_path) if os.path.isfile(web_pkg_path) else 0
     # Offline preview: the plugin UI iframe reuses the parent mock fetch().
     mock_head = '<head>\n<script>window.fetch=parent.fetch.bind(parent);</script>'

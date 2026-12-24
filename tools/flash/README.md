@@ -18,20 +18,20 @@ v10 分区调整刷写（均先经 question 确认）：① 缩 mtd4 640K→576K
 | `u-boot-diag.bin` | R1869Y 专用 Web Failsafe v8 恢复平台 U-Boot，**P2 默认：117,096 B，MD5 `672b956964cb95ef737dd44a70364f93`**（极简 first-fit 分配器 + 保留 printf 日志直写 PL011 UART1 + 去 console/stdio/DM serial 栈；启动时读取 mtd0 动态分区表，可识别 v10 576K rootfs 布局；静态默认表仍为 640K 仅作无表兜底） |
 | `zx_usb_download.py` | BootLoader `19D2:0256` 两阶段下载脚本 |
 | `boot_to_bootloader.py` | 一键：启动 `19D2:0256` 监听 → SSH 重启设备（`--host` 默认 `10.11.11.1`）→ 捕获 BootLoader 并下载 `openloader.bin` + `u-boot-diag.bin` → 等待 Web Failsafe；`--wait-only` 仅监听 |
-| `zloader_usb_boot.py` | 恢复平台下切换 zloader USB 启动窗口（默认用 firmware/v10 的 `mtd0_v10_table.bin` / `mtd0_v10_table_orig.bin`），`--image` 可写指定 32KB mtd0 镜像：`restore` 写 0x5A（关闭 8s 窗口），`enable` 写 0x58（开启） |
-| `flash_full.py` | 整片 8MiB 刷写（默认 `firmware/v10/flash_v10_full_8MiB.bin`，含 USB 启动窗口 zloader） |
-| `flash_rootfs_chunk.py` | 恢复平台运行时分块仅刷 rootfs（默认 `firmware/v10/mtd4_rootfs_clean_576k.bin` 576K；两遍 multipart erase+write 并回读校验；分区大小须与当前 mtd0 表一致） |
+| `zloader_usb_boot.py` | 恢复平台下切换 zloader USB 启动窗口（默认用 release/v10 的 `mtd0_v10_table.bin` / `mtd0_v10_table_orig.bin`），`--image` 可写指定 32KB mtd0 镜像：`restore` 写 0x5A（关闭 8s 窗口），`enable` 写 0x58（开启） |
+| `flash_full.py` | 整片 8MiB 刷写（默认 `release/v10/flash_v10_full_8MiB.bin`，含 USB 启动窗口 zloader） |
+| `flash_rootfs_chunk.py` | 恢复平台运行时分块仅刷 rootfs（默认 `release/v10/mtd4_rootfs_clean_576k.bin` 576K；两遍 multipart erase+write 并回读校验；分区大小须与当前 mtd0 表一致） |
 | `libusb-1.0.dll` | Windows 下 pyusb 使用的 libusb 后端 |
 | `checksums.txt` | 本目录二进制与脚本校验值 |
 
 ## BootLoader 模式
 
-- **软件方式（默认启用，无需短接）**：`firmware/v10/mtd0_v10_table.bin`（及当前设备 mtd0）第 3 字节为 `0x58`，且 v10 表 rootfs 条目 size=0x090000（576K）。设备每次复位/冷启动会先枚举 `19D2:0256` 约 **8.1 秒**；PC 不接管则自动继续正常启动。设备正常运行时，在 `tools\flash` 目录执行：
+- **软件方式（默认启用，无需短接）**：`release/v10/mtd0_v10_table.bin`（及当前设备 mtd0）第 3 字节为 `0x58`，且 v10 表 rootfs 条目 size=0x090000（576K）。设备每次复位/冷启动会先枚举 `19D2:0256` 约 **8.1 秒**；PC 不接管则自动继续正常启动。设备正常运行时，在 `tools\flash` 目录执行：
   ```powershell
   python .\boot_to_bootloader.py --host 10.11.11.1
   ```
   脚本先启动 `zx_usb_download.py` 监听，再通过 SSH（`admin/r1869y`）执行 `sync; reboot -f`；实测约 3.7 s 捕获 19D2:0256、4.6 s 完成两阶段下载，随后 Web Failsafe `http://10.11.11.1/` 就绪。若 SSH 不可用，可用 `--wait-only` 后手动重启/上电。偶发下载成功但恢复平台 RNDIS 未枚举（停在 19D2:0256）时冷插拔重试。
-- **关闭窗口（恢复快速正常启动）**：在恢复平台运行时执行 `python .\zloader_usb_boot.py restore`，写回原始 0x5A zloader（`firmware/v10/mtd0_v10_table_orig.bin`，MD5 `56dccfb257e8c2dbaa1c8e0f5c646f2c`，同样已把 rootfs 条目缩为 576K、userdata 条目改为 0x498000/3488K）；`python .\zloader_usb_boot.py enable` 重新开启。注意 Linux 内核下 mtd0(zloader)/mtd2(uboot) 写入返回 EROFS，无法在设备内 Linux 里切换；恢复平台 `/backup?part=zloader` 会挂起，不要调用。
+- **关闭窗口（恢复快速正常启动）**：在恢复平台运行时执行 `python .\zloader_usb_boot.py restore`，写回原始 0x5A zloader（`release/v10/mtd0_v10_table_orig.bin`，MD5 `56dccfb257e8c2dbaa1c8e0f5c646f2c`，同样已把 rootfs 条目缩为 576K、userdata 条目改为 0x498000/3488K）；`python .\zloader_usb_boot.py enable` 重新开启。注意 Linux 内核下 mtd0(zloader)/mtd2(uboot) 写入返回 EROFS，无法在设备内 Linux 里切换；恢复平台 `/backup?part=zloader` 会挂起，不要调用。
 - **物理方式（始终可用）**：彻底拔掉 USB 等约 2 秒，短接 XMC flash pin2（DO/IO1）到 GND，保持短接的同时插回 USB，约 1 秒后松开；Windows 出现 `USB\VID_19D2&PID_0256`。
 
 ## 加载恢复平台（Web Failsafe 10.11.11.1）
@@ -53,7 +53,7 @@ python .\zx_usb_download.py -e -1 .\openloader.bin -2 .\u-boot-diag.bin
 
 ```powershell
 python .\flash_full.py
-# 等价于：python .\flash_full.py ..\..\firmware\v10\flash_v10_full_8MiB.bin
+# 等价于：python .\flash_full.py ..\..\release\v10\flash_v10_full_8MiB.bin
 ```
 
 写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `822f4f7b5867eea29e9dec46002a865c`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 当前整片 md5 `1ae8f95c349ba2134040c1d9ad7227a7`、默认 userdata MD5 `822f4f7b5867eea29e9dec46002a865c`（v2 插件版离线镜像：wifi v2 / web v2 / adb v2 / ssh v1；**尚未整片刷入设备**；设备此前整片刷入后通过 userdata 热更新部署上一版并保留 wifi.cfg）。
@@ -64,7 +64,7 @@ python .\flash_full.py
 
 ```powershell
 python .\flash_rootfs_chunk.py
-# 等价于：python .\flash_rootfs_chunk.py ..\..\firmware\v10\mtd4_rootfs_clean_576k.bin
+# 等价于：python .\flash_rootfs_chunk.py ..\..\release\v10\mtd4_rootfs_clean_576k.bin
 ```
 
 v10 当前离线 rootfs 576K（md5 `51c16b9d64407a5e6e1dbcfa0e6128e6`，589,824 B；SquashFS 569,344 B / 556.0 KiB / 96.5%；0xFF 余量 20 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 106,904 B、`webd` 86,292 B 封装在 `web.xil` 47,449 B v2 中、新面板含通用槽位与 `panel.js` 扩展加载器、已移除“来源”列与来源筛选）。旧版同尺寸 rootfs 已用此方式刷入并回读校验一致（`ROOTFS_VERIFY_OK`，erase 1,891 ms / write 1,622 ms），不改分区表/userdata/zloader（分区表已提前写为最终 mtd0：rootfs 576K @0x408000 + userdata 3488K/109 块 @0x498000）。脚本先 multipart `mode=erase` 再 `mode=write`，回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。注意：若设备 userdata 已有 `/mnt/userdata/srv/.web_seeded`，旧 `srv/web` 与新本地包不会被 rootfs 自动覆盖/补种，需热更新 `/mnt/userdata/srv/web` 与 `/mnt/userdata/plugins/*`（本次已手工更新 Web 三文件并把旧 `srv/packages` 迁到 `/mnt/userdata/plugins` 并清理旧 `usbdisk.img`）。

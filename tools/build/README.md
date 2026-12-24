@@ -1,32 +1,31 @@
 # 构建说明（tools/build）
 
-本目录是 v10 固件的可复现构建脚本。项目采用标准分层布局：
+本目录是 v10 固件的可复现构建脚本。项目采用精简分层布局（产物统一在 `release/`，备份/保留记录统一在 `backup/`）：
 
 ```
 R1869Y/
-├─ backup/             原厂备份（只读）
+├─ backup/             原厂备份与保留记录（只读；recovery-p2/、stock-uboot-re/）
 ├─ src/                全部源码
 │  ├─ *.c / puff.h     固件 C 源码（init_v3.c / plugin-mgr.c / webd.c / ...）
 │  ├─ web/             Web 控制台前端源码
-│  └─ plugins/         插件源码（wifi/ web/ ssh/ adb/，小写 ID）
+│  ├─ plugins/         插件源码（wifi/ web/ ssh/ adb/，小写 ID）
+│  └─ recovery/        恢复平台（Web Failsafe）源码快照
 ├─ resources/          构建输入与第三方资源（vendor/prebuilt/inputs/overlay/sqfs-ng）
-├─ recovery/           恢复平台（Web Failsafe）源码快照
 ├─ tools/              build/（本目录）与 flash/ 刷机工具、xil_pack.py
-├─ dist/packages/      构建产出的 .xil 插件包与 checksums.txt
-├─ firmware/v10/       发布镜像（整片 + mtd0–mtd5 + checksums.txt）
-├─ docs/               文档与报告（docs/artifacts/ 为分析产物）
+├─ release/            全部发布产物（packages/*.xil + v10 镜像与 checksums.txt）
+├─ docs/               文档与报告
 └─ build/              构建中间产物（已 gitignore：out/、work/，重新生成）
 ```
 
-`backup/` 和 `firmware/` 不会被脚本修改；所有脚本输出写入 `build/`，确认后再复制 `build/out/v10/*` 到 `firmware/v10/`。
+`backup/` 和 `firmware/` 不会被脚本修改；所有脚本输出写入 `build/`，确认后再复制 `build/out/v10/*` 到 `release/v10/`。
 
 ## 脚本与资源
 
 - `pack_web.py`：把 `src/web/` 源文件压缩为 `resources/prebuilt/plugin-web.zip`（ZIP 注释带源码 SHA-256 指纹）。需要 Python `minify-html` + Node/Terser；`--terser` 指定 Terser CLI 路径。
-- `make_plugin_packages.py`：把 `src/plugins/{wifi,ssh,adb}/` 与 `src/plugins/web/ + resources/prebuilt/webd` 打包到 `dist/packages/{wifi,ssh,adb,web}.xil` 和 `checksums.txt`（默认 raw DEFLATE）。**版本号读取各插件 `PLUGIN.CFG` 的 `version=`**，插件每次修改必须递增（见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节）。
+- `make_plugin_packages.py`：把 `src/plugins/{wifi,ssh,adb}/` 与 `src/plugins/web/ + resources/prebuilt/webd` 打包到 `release/packages/{wifi,ssh,adb,web}.xil` 和 `checksums.txt`（默认 raw DEFLATE）。**版本号读取各插件 `PLUGIN.CFG` 的 `version=`**，插件每次修改必须递增（见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节）。
 - `make_rootfs_v3.py`：构建干净 SquashFS rootfs（`build/out/mtd4_rootfs_clean_576k.bin`，576K/18 块 = 589,824 B；当前 SquashFS bytes_used 569,344 B / 556.0 KiB）。从 `src/` 编译（设置 `ZIG` 时）或使用 `resources/prebuilt/` 的 `init_v3`/`plugin-mgr`/`webd`；从 `resources/overlay/` 写入启动脚本；从 `resources/vendor/` 写入原厂 busybox/固件/库；从 `src/web/`（经 `resources/prebuilt/plugin-web.zip`）写入 `/usr/share/web`；从 `src/plugins/web/ + webd` 打包 `/usr/share/packages/web.xil` 种子。
-- `build_v10_images.py`：生成 v10 最终布局（mtd4 rootfs 576K/18 块 @0x408000、mtd5 userdata 3488K/109 块 @0x498000，6 个分区连续占满 8MiB）。基准输入在 `resources/inputs/v9_base/`（mtd0 v9 表与原始 0x5A 版、mtd1/mtd2/mtd3）；修补 mtd0 表的 rootfs 条目 0x0A0000→0x090000、userdata 条目 0x4A8000/0x358000→0x498000/0x368000；调用 `make_userdata_jffs2.py` 生成预置 4 个插件包 + `wifi.cfg` 的 userdata 默认 JFFS2。输出 `build/out/v10/`。
-- `make_userdata_jffs2.py`：构建默认 userdata JFFS2 镜像（`mtd5_userdata_default_3488k.bin`，3,571,712 B；输入 `dist/packages/*.xil` + `src/plugins/wifi/default.cfg`；自校验节点/数据/名字 CRC 与文件重建）。
+- `build_v10_images.py`：生成 v10 最终布局（mtd4 rootfs 576K/18 块 @0x408000、mtd5 userdata 3488K/109 块 @0x498000，6 个分区连续占满 8MiB）。基准输入在 `resources/inputs/v9_base/`（mtd0 v9 表与原始 0x5A 版、mtd1/mtd2/mtd3）；修补 mtd0 表的 rootfs 条目 0x0A0000→0x090000、userdata 条目 0x4A8000/0x358000→0x498000/0x368000；调用 `make_userdata_jffs2.py` 生成预置 4 个插件包 + `wifi.cfg` 的 userdata 默认 JFFS2。输出 `release/v10/`（rootfs 中间文件在 `build/out/`）。
+- `make_userdata_jffs2.py`：构建默认 userdata JFFS2 镜像（`mtd5_userdata_default_3488k.bin`，3,571,712 B；输入 `release/packages/*.xil` + `src/plugins/wifi/default.cfg`；自校验节点/数据/名字 CRC 与文件重建）。
 - `preview_web.py`：生成 [Web 控制台离线预览](../../docs/plugin-web-preview.html)（`10.11.11.1`、端口 80、mock 4 个本地插件/包目录树/上传/重载/插件配置 GET+POST/文件管理/文件夹大小/目录占用/双环图/插件扩展/闪存分区表，无外链）。
 - `build_plugins_v3.py`：兼容用的旧版插件 staging 生成器（输出 `build/out/plugins/`，不是发布路径；正式打包用 `make_plugin_packages.py`）。
 - `gen_hostkey.py` / `jffs2_scan.py` / `pack_recovery.py`：辅助脚本。
@@ -34,7 +33,7 @@ R1869Y/
 - `src/`：`init_v3.c`、`plugin-mgr.c`、`webd.c`（含 `GET /api/panel/<id>.js`）、`puff.c/puff.h`、`wifi-manage-v3.c`、`adb_libnvram_stub.c`、`swapon.c`、`mtdflash.c`。
 - `src/web/`：新版深色“插件控制台”源文件（`index.html` / `style.css` / `app.js`）：插件管理/系统监控/文件管理三页、通用页面槽位与 `panel.js` 扩展加载器、动态插件设置（`ui.html` iframe srcdoc，高度 `min(66vh,500px)`）、文件管理、双环图与闪存分区表等。
 - `src/plugins/`：`wifi/`（`PLUGIN.CFG`、`run.sh`、`default.cfg`、`panel.js`、`ui.html`、`wifi-manage`、`wpa_supplicant`、`LIB/`）；`web/`（`PLUGIN.CFG` health_port=80、`run.sh`）；`ssh/`（dropbear 与 hostkey、`run.sh`）；`adb/`（`adbd`、`LIB/` 内存版 `libnvram.so`、`run.sh` 日志包装器）。
-- `recovery/`：恢复平台 U-Boot 改动源码快照与构建说明（当前 P2 默认：`common/mini_malloc.c`、`common/silent_console.c` 等；默认恢复平台 `tools/flash/u-boot-diag.bin` 117,096 B，MD5 `672b956964cb95ef737dd44a70364f93`；记录在 `docs/artifacts/recovery-p2/`）。
+- `src/recovery/`：恢复平台 U-Boot 改动源码快照与构建说明（当前 P2 默认：`common/mini_malloc.c`、`common/silent_console.c` 等；默认恢复平台 `tools/flash/u-boot-diag.bin` 117,096 B，MD5 `672b956964cb95ef737dd44a70364f93`；记录在 `backup/recovery-p2/`）。
 
 ## 环境要求
 
@@ -70,10 +69,10 @@ python .\tools\build\make_plugin_packages.py
 python .\tools\build\make_rootfs_v3.py        # 设置 ZIG 会重编 init_v3/plugin-mgr/webd
 python .\tools\build\build_v10_images.py
 python .\tools\build\preview_web.py
-# 核对后手工复制 build\out\v10\* 到 firmware\v10\
+# 核对后手工复制 build\out\v10\* 到 release\v10\
 ```
 
-输出（`build/out/v10/`）：
+输出（`release/v10/`，`make_rootfs_v3.py` 中间文件在 `build/out/mtd4_rootfs_clean_576k.bin`）：
 - `mtd0_v10_table.bin`（0x58 USB 启动窗口 + rootfs 576K + userdata 0x498000/3488K，MD5 `c3df06b2beea016dbe16bb054c52b9c4`）
 - `mtd0_v10_table_orig.bin`（恢复文件 0x5A 版，MD5 `56dccfb257e8c2dbaa1c8e0f5c646f2c`）
 - `mtd1_nvrofs_squashfs_32k.bin`（`afbe59981c2c9e075695c0f8d27837b3`）
@@ -83,7 +82,7 @@ python .\tools\build\preview_web.py
 - `mtd5_userdata_default_3488k.bin`（3488K / 109 块 / 3,571,712 B；JFFS2 预置 4 个默认插件包 + `wifi.cfg`；当前 MD5 `822f4f7b5867eea29e9dec46002a865c`）
 - `flash_v10_full_8MiB.bin`（当前 MD5 `1ae8f95c349ba2134040c1d9ad7227a7`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB）、`checksums.txt`
 
-`make_rootfs_v3.py` 每次运行会改变 `/etc/shadow` salt 从而改变 rootfs md5（默认密码 `r1869y`）；当前发布副本在 `firmware/v10/`。
+`make_rootfs_v3.py` 每次运行会改变 `/etc/shadow` salt 从而改变 rootfs md5（默认密码 `r1869y`）；当前发布副本在 `release/v10/`。
 
 ## 分区布局（v10 最终布局：6 个分区连续占满 8MiB）
 

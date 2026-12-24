@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build R1869Y .xil plugin packages into dist/packages/.
+"""Build R1869Y .xil plugin packages into release/packages/.
 
 Inputs:
   src/plugins/{wifi,ssh,adb}/        plugin source dirs (PLUGIN.CFG + files)
@@ -20,7 +20,7 @@ ROOT = os.path.abspath(os.path.join(BUILD_DIR, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import xil_pack as xp  # noqa: E402
 
-OUT = os.path.join(ROOT, "dist", "packages")
+OUT = os.path.join(ROOT, "release", "packages")
 
 
 def pack_one(plugin_id, src_dir):
