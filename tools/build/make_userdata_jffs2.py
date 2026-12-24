@@ -10,8 +10,8 @@ matching the previous blank userdata image behavior.
 
 Usage:
   python make_userdata_jffs2.py OUT.bin [BLOCKS]
-  (imported by build_v10_images.py; inputs are plugins/packages/*.xil and
-   plugins/WIFI/default.cfg from the project tree)
+  (imported by build_v10_images.py; inputs are dist/packages/*.xil and
+   src/plugins/wifi/default.cfg from the project tree)
 """
 import hashlib
 import os
@@ -126,12 +126,12 @@ def build_plugins_image(plugin_files, blocks=109):
 
 
 def default_entries():
-    pkg_dir = os.path.join(ROOT, "plugins", "packages")
+    pkg_dir = os.path.join(ROOT, "dist", "packages")
     entries = []
     for pid in PLUGIN_IDS:
         path = os.path.join(pkg_dir, pid + ".xil")
         entries.append((pid + ".xil", open(path, "rb").read()))
-    cfg = os.path.join(ROOT, "plugins", "WIFI", "default.cfg")
+    cfg = os.path.join(ROOT, "src", "plugins", "wifi", "default.cfg")
     entries.append(("wifi.cfg", open(cfg, "rb").read()))
     return entries
 
@@ -208,7 +208,7 @@ def verify_image(data, expected):
 
 
 def main():
-    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(BUILD_DIR, "out", "mtd5_userdata_default_3488k.bin")
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build", "out", "mtd5_userdata_default_3488k.bin")
     blocks = int(sys.argv[2]) if len(sys.argv) > 2 else 109
     entries = default_entries()
     data = build_plugins_image(entries, blocks)

@@ -502,8 +502,9 @@ dialog{padding:15px}
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginSizes = {web:47152, ssh:240653, wifi:483991, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":9350,"ui.html":14062,"wifi-manage":88808,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginVersions = {web:"2", ssh:"1", wifi:"2", adb:"2"}
+  var pluginSizes = {web:47449, ssh:240653, wifi:484160, adb:52029, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":9350,"ui.html":14062,"wifi-manage":89488,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -513,7 +514,7 @@ dialog{padding:15px}
   function plugin(row) {
     var id = row[0], pkg = !!row[5], pid = row[2]
     var fsizes = pluginFileSize[id] || {}
-    return {id:id, name:id, version:"1", state:row[3], pid:pid,
+    return {id:id, name:id, version:pluginVersions[id]||"1", state:row[3], pid:pid,
       loaded:pkg?true:true, enabled:row[3]!="disabled", autostart:true, manual_stop:!pid,
       fails:0, source:row[1], health_port:row[4]||0, has_old:false, trial:false,
       packaged:pkg, format:pkg?"package":"directory", pkg:pkg?id+".xil":"",
@@ -560,8 +561,8 @@ dialog{padding:15px}
     "srv/plugin-mgr.state": {text: "web=1\nssh=1\nwifi=1\nadb=1\n"},
     "plugins/adb.xil": {size: 52029, binary: true},
     "plugins/ssh.xil": {size: 240653, binary: true},
-    "plugins/web.xil": {size: 47152, binary: true},
-    "plugins/wifi.xil": {size: 483991, binary: true},
+    "plugins/web.xil": {size: 47449, binary: true},
+    "plugins/wifi.xil": {size: 484160, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
     "srv/web/index.html": {text: "<!doctype html>\n<!-- R1869Y 插件控制台页面（离线预览占位） -->\n"},

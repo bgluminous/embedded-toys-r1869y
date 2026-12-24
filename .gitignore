@@ -3,8 +3,5 @@ __pycache__/
 Thumbs.db
 .DS_Store
 
-# generated build outputs (firmware/v10 is the published copy)
-tools/build/out/*
-!tools/build/out/recovery-p2/
-!tools/build/out/stock-uboot-re/
-tools/build/work/
+# generated build outputs / intermediate files
+build/

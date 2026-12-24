@@ -56,7 +56,7 @@ python .\flash_full.py
 # 等价于：python .\flash_full.py ..\..\firmware\v10\flash_v10_full_8MiB.bin
 ```
 
-写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `1730f9ba4142387a23fe35616141b378`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 当前整片 md5 `bb8db569e1d00ecf39514220049e1dc4`、默认 userdata MD5 `1730f9ba4142387a23fe35616141b378`（本轮新增通用面板扩展、WiFi 右上角图标/悬浮流量与 webd 接口后已重建，**尚未整片刷入设备**；设备此前整片刷入后通过 userdata 热更新部署并保留 wifi.cfg）。
+写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `822f4f7b5867eea29e9dec46002a865c`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 当前整片 md5 `1ae8f95c349ba2134040c1d9ad7227a7`、默认 userdata MD5 `822f4f7b5867eea29e9dec46002a865c`（v2 插件版离线镜像：wifi v2 / web v2 / adb v2 / ssh v1；**尚未整片刷入设备**；设备此前整片刷入后通过 userdata 热更新部署上一版并保留 wifi.cfg）。
 
 ## 仅刷 rootfs
 
@@ -67,7 +67,7 @@ python .\flash_rootfs_chunk.py
 # 等价于：python .\flash_rootfs_chunk.py ..\..\firmware\v10\mtd4_rootfs_clean_576k.bin
 ```
 
-v10 当前 rootfs 576K（md5 `0a0b6200c79b89d9e62228c2b0186fb1`，589,824 B；SquashFS 569,344 B / 556.0 KiB / 96.5%；0xFF 余量 20 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 106,904 B、`webd` 86,292 B 封装在 `web.xil` 47,449 B 中、新面板含通用槽位与 `panel.js` 扩展加载器、已移除“来源”列与来源筛选）已用此方式刷入并回读校验一致（`ROOTFS_VERIFY_OK`，erase 1,891 ms / write 1,622 ms），不改分区表/userdata/zloader（分区表已提前写为最终 mtd0：rootfs 576K @0x408000 + userdata 3488K/109 块 @0x498000）。脚本先 multipart `mode=erase` 再 `mode=write`，回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。注意：若设备 userdata 已有 `/mnt/userdata/srv/.web_seeded`，旧 `srv/web` 与新本地包不会被 rootfs 自动覆盖/补种，需热更新 `/mnt/userdata/srv/web` 与 `/mnt/userdata/plugins/*`（本次已手工更新 Web 三文件并把旧 `srv/packages` 迁到 `/mnt/userdata/plugins` 并清理旧 `usbdisk.img`）。
+v10 当前离线 rootfs 576K（md5 `51c16b9d64407a5e6e1dbcfa0e6128e6`，589,824 B；SquashFS 569,344 B / 556.0 KiB / 96.5%；0xFF 余量 20 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 106,904 B、`webd` 86,292 B 封装在 `web.xil` 47,449 B v2 中、新面板含通用槽位与 `panel.js` 扩展加载器、已移除“来源”列与来源筛选）。旧版同尺寸 rootfs 已用此方式刷入并回读校验一致（`ROOTFS_VERIFY_OK`，erase 1,891 ms / write 1,622 ms），不改分区表/userdata/zloader（分区表已提前写为最终 mtd0：rootfs 576K @0x408000 + userdata 3488K/109 块 @0x498000）。脚本先 multipart `mode=erase` 再 `mode=write`，回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。注意：若设备 userdata 已有 `/mnt/userdata/srv/.web_seeded`，旧 `srv/web` 与新本地包不会被 rootfs 自动覆盖/补种，需热更新 `/mnt/userdata/srv/web` 与 `/mnt/userdata/plugins/*`（本次已手工更新 Web 三文件并把旧 `srv/packages` 迁到 `/mnt/userdata/plugins` 并清理旧 `usbdisk.img`）。
 
 ## 回滚
 

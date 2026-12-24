@@ -11,7 +11,7 @@ Layout (contiguous 8MiB):
                 pre-populated JFFS2 with default plugins/{{adb,ssh,web,wifi}}.xil + wifi.cfg
                 (built by make_userdata_jffs2.py); first boot still seeds srv/web + web.xil
 
-Base inputs (mtd0 v9 tables + mtd1/mtd2/mtd3) are kept in tools/build/inputs/v9_base/,
+Base inputs (mtd0 v9 tables + mtd1/mtd2/mtd3) are kept in resources/inputs/v9_base/,
 so rebuilding v10 no longer depends on the removed firmware/v9 directory.
 """
 import hashlib
@@ -24,9 +24,9 @@ import make_userdata_jffs2 as ud
 
 BUILD_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(BUILD_DIR, "..", ".."))
-BASE_INPUTS = os.path.join(BUILD_DIR, "inputs", "v9_base")
-ROOTFS_SRC = os.path.join(BUILD_DIR, "out", "mtd4_rootfs_clean_576k.bin")
-OUT = os.path.join(BUILD_DIR, "out", "v10")
+BASE_INPUTS = os.path.join(ROOT, "resources", "inputs", "v9_base")
+ROOTFS_SRC = os.path.join(ROOT, "build", "out", "mtd4_rootfs_clean_576k.bin")
+OUT = os.path.join(ROOT, "build", "out", "v10")
 EB = 32768
 USERDATA_BLOCKS = 109
 PARTS = [

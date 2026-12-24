@@ -1,0 +1,18 @@
+* text=auto eol=lf
+*.bin binary
+*.xil binary
+*.zip binary
+*.exe binary
+*.dll binary
+*.so binary
+*.so.* binary
+*.img binary
+*.pack binary
+*.pyc binary
+src/plugins/adb/adbd binary
+src/plugins/ssh/dropbear binary
+src/plugins/ssh/dropbear_ed25519_host_key binary
+src/plugins/wifi/wifi-manage binary
+src/plugins/wifi/wpa_supplicant binary
+resources/prebuilt/* binary
+resources/recovery* binary

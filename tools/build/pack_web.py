@@ -7,8 +7,9 @@ import subprocess
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 BUILD = Path(__file__).resolve().parent
-WEB = BUILD / "web"
-PACKAGE = BUILD / "prebuilt" / "plugin-web.zip"
+ROOT = BUILD.parent.parent
+WEB = ROOT / "src" / "web"
+PACKAGE = ROOT / "resources" / "prebuilt" / "plugin-web.zip"
 
 
 def sources():

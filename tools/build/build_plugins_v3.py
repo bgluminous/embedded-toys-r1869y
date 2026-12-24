@@ -1,23 +1,23 @@
-"""Rebuild the three U-disk plugins (WIFI / SSH / ADB) into tools/build/out/plugins/.
+"""Rebuild legacy staging dirs for WIFI / SSH / ADB into build/out/plugins/.
 
 Source artifacts in this project:
-  prebuilt/wifi-manage-v3          (compiled from src/wifi-manage-v3.c)
-  prebuilt/dropbear                (static Dropbear 2024.86)
-  prebuilt/dropbear_ed25519_host_key
-  vendor/*                         原厂 wpa_supplicant / adbd / libnl / libnvram 等
+  resources/prebuilt/wifi-manage-v3   (compiled from src/wifi-manage-v3.c)
+  resources/prebuilt/dropbear         (static Dropbear 2024.86)
+  resources/prebuilt/dropbear_ed25519_host_key
+  resources/vendor/*                  原厂 wpa_supplicant / adbd / libnl / libnvram 等
 
 wifi-manage-v3.c 可用 Zig 重新编译（可选，需要 ZIG 环境变量）：
   zig cc -target arm-linux-musleabi -mcpu=generic+v7a -Os -static -s \
-      -o prebuilt/wifi-manage-v3 src/wifi-manage-v3.c
+      -o resources/prebuilt/wifi-manage-v3 src/wifi-manage-v3.c
 """
 import os, shutil, hashlib
 
 BUILD_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(BUILD_DIR, "..", ".."))
 B = BUILD_DIR
-V = os.path.join(B, "vendor")
-PRE = os.path.join(B, "prebuilt")
-OUT = os.path.join(B, "out", "plugins")
+V = os.path.join(ROOT, "resources", "vendor")
+PRE = os.path.join(ROOT, "resources", "prebuilt")
+OUT = os.path.join(ROOT, "build", "out", "plugins")
 
 if os.path.isdir(OUT):
     shutil.rmtree(OUT)
@@ -58,8 +58,9 @@ exec "$D/wifi-manage"
 """
 put("WIFI", "run.sh", None, wifi_run)
 put("WIFI", "wifi-manage", os.path.join(PRE, "wifi-manage-v3"))
-put("WIFI", "default.cfg", os.path.join(ROOT, "plugins", "WIFI", "default.cfg"))
-put("WIFI", "ui.html", os.path.join(ROOT, "plugins", "WIFI", "ui.html"))
+put("WIFI", "default.cfg", os.path.join(ROOT, "src", "plugins", "wifi", "default.cfg"))
+put("WIFI", "ui.html", os.path.join(ROOT, "src", "plugins", "wifi", "ui.html"))
+put("WIFI", "panel.js", os.path.join(ROOT, "src", "plugins", "wifi", "panel.js"))
 put("WIFI", "wpa_supplicant", os.path.join(V, "wpa_supplicant"))
 for rel, src in [
     ("LIB/libnl-3.so.200", "libnl-3.so.200.20.0"),
@@ -70,8 +71,8 @@ for rel, src in [
     ("LIB/libdl.so.0", "libdl-0.9.33.2.so"),
 ]:
     put("WIFI", rel, os.path.join(V, src))
-manifest("WIFI", "wifi", "1", "run.sh", [
-    "run.sh", "default.cfg", "ui.html", "wifi-manage", "wpa_supplicant",
+manifest("WIFI", "wifi", "2", "run.sh", [
+    "run.sh", "default.cfg", "ui.html", "panel.js", "wifi-manage", "wpa_supplicant",
     "LIB/libnl-3.so.200", "LIB/libnl-genl-3.so.200", "LIB/libgcc_s.so.1",
     "LIB/libpthread.so.0", "LIB/librt.so.0", "LIB/libdl.so.0",
 ], extra=["cfg=1", "cfg_default=default.cfg"])
@@ -102,7 +103,7 @@ for rel, src in [
     ("LIB/libnvram.so", "libnvram.so"),
 ]:
     put("ADB", rel, os.path.join(V, src))
-manifest("ADB", "adb", "1", "run.sh", [
+manifest("ADB", "adb", "2", "run.sh", [
     "run.sh", "adbd", "LIB/libutil.so.0", "LIB/libpthread.so.0", "LIB/libdl.so.0", "LIB/libnvram.so",
 ])
 

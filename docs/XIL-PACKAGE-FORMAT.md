@@ -47,7 +47,7 @@ UTF-8 文本，LF 换行，`key=value`；空行与 `#`/`;` 注释忽略；未知
 | `system` | 是 | 固定 `R1869Y`；缺少/不符即拒绝 |
 | `id` | 是 | 插件 ID：`[A-Za-z0-9_-]{1,20}` |
 | `name` | 否 | 显示名，≤23 字节，默认同 `id` |
-| `version` | 否 | 版本字符串，≤31 字节，默认 `0` |
+| `version` | 否 | 版本字符串，≤31 字节，默认 `0`；**每次插件修改必须递增**（见第 4 节） |
 | `entry` | 是 | 入口文件相对路径，必须在 `file=` 中且可执行（0755） |
 | `autostart` | 否 | `1`（默认）或 `0/false/no/off` |
 | `health_port` | 否 | 可选健康检查 TCP 端口 1..65535，0/缺省仅进程存活检查 |
@@ -63,7 +63,7 @@ format=1
 system=R1869Y
 id=ssh
 name=ssh
-version=1
+version=2
 entry=run.sh
 autostart=1
 health_port=0
@@ -116,28 +116,33 @@ file=run.sh,0755,133,<sha256>
 
 ## 4. 插件开发规范
 
-1. 源码目录包含运行文件与 `PLUGIN.CFG`（`name/version/entry/autostart/health_port`，可选 `cfg`/`cfg_default`/`sha256=`）。
-2. `entry` 必须为可执行入口（建议 `run.sh`）；用 `D=$(dirname "$0")` 或 `$PLUGIN_DIR` 定位包内文件。
-3. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 124 B `default.cfg`）。若插件自带设置界面，在包根放 `ui.html` 并由插件进程在 `/tmp/run/plugin-<id>.sock` 提供 HTTP 服务（`GET /ui.html` 与插件 API）；面板会自动显示“插件设置”，界面通过 `/api/config?id=<id>`、`/api/action` 与 `/api/plugin/<id>/...` 完成配置/扫描等交互，新增插件界面无需修改面板服务（当前 `wifi` 即此模式：`ui.html` + `wifi-manage` 内置服务提供 `/api/scan`）。
-4. 若插件需要在 Web 面板任意位置展示信息（如顶部状态图标/悬浮卡片），在包根放 `panel.js`：面板发现运行中的本地插件包含该文件后经 `GET /api/panel/<id>.js`（webd 直接读取暂存的 `/tmp/plugins/<id>/panel.js`，≤64 KiB）加载，并以 `api` 参数执行（脚本顶层写 `(function(api){...})(api)`）。通用 API：`api.id`、`api.url(path)`（访问自身 `/api/plugin/<id>/...`）、`api.mount(target, node|html, {mode})`（`target` 为命名槽位 `header-left|header-right|plugins-bar|files-bar|page-top|page-bottom|footer` 或任意 CSS 选择器；`mode` 为 `append|prepend|before|after|replace`）、`api.style(css)`、`api.on('plugins'|'view'|'connection'|'system', fn)`、`api.openSettings(id)`、`api.toast(msg,bad)`、`api.onCleanup(fn)`；也可返回清理函数。插件停止/重载/卸载时面板自动移除其挂载节点、样式、事件并调用清理函数。插件之间彼此独立，面板不内置任何插件专属 UI；当前 `wifi` 的 `panel.js` 即用 `header-right` 图标 + 悬浮详情卡片（SSID/IP/网关/信号/信道/BSSID/实时速率/累计流量，点击打开设置）。
-4. 插件临时/缓存文件优先写 `$TMPDIR`（即 `$PLUGIN_CACHE`=`/mnt/userdata/cache/<id>`），单插件总量应 ≤128 KiB（超限会被 plugin-mgr 删最旧文件）；运行时 pid/socket 等短生命周期文件可放 `/tmp` 或 `/tmp/run`（重启清空）；不要依赖重启后保留内存文件。当前 SSH 的 `dropbear.pid` 使用 `/tmp/run/dropbear.pid`，WiFi 读取快照 `/tmp/plugins/wifi/wifi.cfg` 并生成 `/tmp/wifi/wpa_supplicant.conf`。
-5. 版本递增便于多包选择；同 ID 新包替换后签名变化即触发 `has_update`。
-6. 用 `tools/xil_pack.py` 打包（默认压缩），用设备 `plugin-mgr pkg verify|unpack <file.xil>` 离线自检。
+1. 源码目录包含运行文件与 `PLUGIN.CFG`（`name/version/entry/autostart/health_port`，可选 `cfg`/`cfg_default`/`sha256=`）；目录名与插件 ID 使用小写（`src/plugins/wifi`、`src/plugins/web`、`src/plugins/ssh`、`src/plugins/adb`）。
+2. **版本规则（强制）**：
+   - **插件版本不允许一直保持 `v1`；每次修改插件都必须提升版本号**。修改范围包括但不限于：C/脚本源码、`run.sh`、`panel.js`、`ui.html`、`default.cfg`、清单、内置二进制/依赖库。
+   - 推荐使用递增整数（`1 → 2 → 3 → …`，对应面板显示 `v2`/`v3`），也可用语义化版本字符串（如 `1.1`/`1.2`，manifest 支持 ≤31 字节字符串）；**必须保证新版本号严格大于旧版本**。
+   - 版本号写在 `src/plugins/<id>/PLUGIN.CFG` 的 `version=`，由 `tools/build/make_plugin_packages.py` 写入 `.xil` manifest；修改插件的同一次提交/构建必须同步提升版本并重新打包、重建镜像，不允许“改了内容但版本没变”。
+   - 只有内容完全未变化的重新构建/重打包才可沿用原版本。当前默认插件版本：`wifi v2`、`web v2`、`adb v2`、`ssh v1`（未修改）。
+   - 同一 ID 的新包版本/内容变化会更新包 SHA-256，替换后 `plugin-mgr` 显示 `has_update`，等待重载生效。
+3. `entry` 必须为可执行入口（建议 `run.sh`）；用 `D=$(dirname "$0")` 或 `$PLUGIN_DIR` 定位包内文件。
+4. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 124 B `default.cfg`）。若插件自带设置界面，在包根放 `ui.html` 并由插件进程在 `/tmp/run/plugin-<id>.sock` 提供 HTTP 服务（`GET /ui.html` 与插件 API）；面板会自动显示“插件设置”，界面通过 `/api/config?id=<id>`、`/api/action` 与 `/api/plugin/<id>/...` 完成配置/扫描等交互，新增插件界面无需修改面板服务（当前 `wifi` 即此模式：`ui.html` + `wifi-manage` 内置服务提供 `/api/scan`）。
+5. 若插件需要在 Web 面板任意位置展示信息（如顶部状态图标/悬浮卡片），在包根放 `panel.js`：面板发现运行中的本地插件包含该文件后经 `GET /api/panel/<id>.js`（webd 直接读取暂存的 `/tmp/plugins/<id>/panel.js`，≤64 KiB）加载，并以 `api` 参数执行（脚本顶层写 `(function(api){...})(api)`）。通用 API：`api.id`、`api.url(path)`（访问自身 `/api/plugin/<id>/...`）、`api.mount(target, node|html, {mode})`（`target` 为命名槽位 `header-left|header-right|plugins-bar|files-bar|page-top|page-bottom|footer` 或任意 CSS 选择器；`mode` 为 `append|prepend|before|after|replace`）、`api.style(css)`、`api.on('plugins'|'view'|'connection'|'system', fn)`、`api.openSettings(id)`、`api.toast(msg,bad)`、`api.onCleanup(fn)`；也可返回清理函数。插件停止/重载/卸载时面板自动移除其挂载节点、样式、事件并调用清理函数。插件之间彼此独立，面板不内置任何插件专属 UI；当前 `wifi` 的 `panel.js` 即用 `header-right` 图标 + 悬浮详情卡片（SSID/IP/网关/信号/信道/BSSID/实时速率/累计流量，点击打开设置；鼠标可移入浮层驻留）。
+6. 插件临时/缓存文件优先写 `$TMPDIR`（即 `$PLUGIN_CACHE`=`/mnt/userdata/cache/<id>`），单插件总量应 ≤128 KiB（超限会被 plugin-mgr 删最旧文件）；运行时 pid/socket 等短生命周期文件可放 `/tmp` 或 `/tmp/run`（重启清空）；不要依赖重启后保留内存文件。当前 SSH 的 `dropbear.pid` 使用 `/tmp/run/dropbear.pid`，WiFi 读取快照 `/tmp/plugins/wifi/wifi.cfg` 并生成 `/tmp/wifi/wpa_supplicant.conf`。
+7. 用 `tools/xil_pack.py` 打包（默认压缩），`tools/build/make_plugin_packages.py` 统一产出 `dist/packages/*.xil` 与 `checksums.txt`；用设备 `plugin-mgr pkg verify|unpack <file.xil>` 离线自检。面板与插件 API 之间只通过通用代理 `/api/plugin/<id>/...`、通用配置接口 `/api/config`、通用扩展接口 `/api/panel/<id>.js` 协作，禁止把插件专属逻辑写进面板。
 
 ## 5. PC 工具与设备命令
 
 ```powershell
-python tools\xil_pack.py pack plugins\SSH -o ssh.xil
+python tools\xil_pack.py pack src\plugins\ssh -o ssh.xil
 python tools\xil_pack.py pack .\myplugin --cfg --cfg-default default.cfg --version 2 -o myplugin.xil
 python tools\xil_pack.py pack .\myplugin --no-compress -o myplugin-raw.xil
 python tools\xil_pack.py verify|inspect|unpack|list ...
 ```
 
-ADB 包内 `LIB/libnvram.so` 为 `tools/build/src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B），不依赖缺失的原厂 NV 服务，避免 vendor `adbd` 启动阻塞导致 `offline`。
+ADB 包内 `LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B），不依赖缺失的原厂 NV 服务，避免 vendor `adbd` 启动阻塞导致 `offline`。
 
 插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil`）；ID 匹配与状态查询不区分大小写。
 
-`tools/build/make_plugin_packages.py` 生成 `plugins/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前：wifi **484,160** / ssh 240,653 / adb **52,029** / web **47,449** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`panel.js` 9,350 B、`ui.html` 14,062 B 与 `wifi-manage` 89,488 B（扫描/状态 API/log + 流量计数），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 86,292 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
+`tools/build/make_plugin_packages.py` 生成 `dist/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前版本：wifi **v2** **484,160** / ssh **v1** 240,653 / adb **v2** **52,029** / web **v2** **47,449** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`panel.js` 9,350 B、`ui.html` 14,062 B 与 `wifi-manage` 89,488 B（扫描/状态 API/log + 流量计数），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 86,292 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
 
 `firmware/v10` 整片镜像的 userdata 由 `tools/build/make_userdata_jffs2.py` 生成预置 JFFS2，默认包含 `adb.xil`、`ssh.xil`、`web.xil`、`wifi.xil` 与 `wifi.cfg`，整片刷写后四个默认插件自动加载；首次启动仍由 rootfs 播种 `/mnt/userdata/srv/web` 页面与 `web.xil`。
 

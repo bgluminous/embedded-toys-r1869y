@@ -7,7 +7,7 @@ import os
 
 B = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(B, "..", ".."))
-WEB = os.path.join(B, "web")
+WEB = os.path.join(ROOT, "src", "web")
 OUT = os.path.join(ROOT, "docs", "plugin-web-preview.html")
 
 MOCK_JS = r"""
@@ -21,8 +21,9 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginSizes = {web:47152, ssh:240653, wifi:__WIFI_PKG_SIZE__, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":88808,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginVersions = {web:"2", ssh:"1", wifi:"2", adb:"2"}
+  var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, adb:52029, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":89488,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -32,7 +33,7 @@ MOCK_JS = r"""
   function plugin(row) {
     var id = row[0], pkg = !!row[5], pid = row[2]
     var fsizes = pluginFileSize[id] || {}
-    return {id:id, name:id, version:"1", state:row[3], pid:pid,
+    return {id:id, name:id, version:pluginVersions[id]||"1", state:row[3], pid:pid,
       loaded:pkg?true:true, enabled:row[3]!="disabled", autostart:true, manual_stop:!pid,
       fails:0, source:row[1], health_port:row[4]||0, has_old:false, trial:false,
       packaged:pkg, format:pkg?"package":"directory", pkg:pkg?id+".xil":"",
@@ -79,7 +80,7 @@ MOCK_JS = r"""
     "srv/plugin-mgr.state": {text: "web=1\nssh=1\nwifi=1\nadb=1\n"},
     "plugins/adb.xil": {size: 52029, binary: true},
     "plugins/ssh.xil": {size: 240653, binary: true},
-    "plugins/web.xil": {size: 47152, binary: true},
+    "plugins/web.xil": {size: __WEB_PKG_SIZE__, binary: true},
     "plugins/wifi.xil": {size: __WIFI_PKG_SIZE__, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
@@ -340,12 +341,14 @@ def main():
     html = open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
     css = open(os.path.join(WEB, "style.css"), encoding="utf-8").read()
     js = open(os.path.join(WEB, "app.js"), encoding="utf-8").read()
-    ui_path = os.path.join(ROOT, "plugins", "WIFI", "ui.html")
+    ui_path = os.path.join(ROOT, "src", "plugins", "wifi", "ui.html")
     ui = open(ui_path, encoding="utf-8").read()
-    panel_path = os.path.join(ROOT, "plugins", "WIFI", "panel.js")
+    panel_path = os.path.join(ROOT, "src", "plugins", "wifi", "panel.js")
     panel = open(panel_path, encoding="utf-8").read()
-    pkg_path = os.path.join(ROOT, "plugins", "packages", "wifi.xil")
+    pkg_path = os.path.join(ROOT, "dist", "packages", "wifi.xil")
     pkg_size = os.path.getsize(pkg_path) if os.path.isfile(pkg_path) else 0
+    web_pkg_path = os.path.join(ROOT, "dist", "packages", "web.xil")
+    web_pkg_size = os.path.getsize(web_pkg_path) if os.path.isfile(web_pkg_path) else 0
     # Offline preview: the plugin UI iframe reuses the parent mock fetch().
     mock_head = '<head>\n<script>window.fetch=parent.fetch.bind(parent);</script>'
     if "<head>" not in ui:
@@ -356,7 +359,8 @@ def main():
             .replace("__WIFI_PANEL_JS__", json.dumps(panel, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__WIFI_UI_SIZE__", str(os.path.getsize(ui_path)))
             .replace("__WIFI_PANEL_SIZE__", str(os.path.getsize(panel_path)))
-            .replace("__WIFI_PKG_SIZE__", str(pkg_size)))
+            .replace("__WIFI_PKG_SIZE__", str(pkg_size))
+            .replace("__WEB_PKG_SIZE__", str(web_pkg_size)))
     html = html.replace("<title>R1869Y 插件管理</title>", "<title>R1869Y 插件管理（离线预览）</title>")
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'">')
     if js.count('historyData=[]') != 1 or html.count('<script src="/app.js"></script>') != 1:

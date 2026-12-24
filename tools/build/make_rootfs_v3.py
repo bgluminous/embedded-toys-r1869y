@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Build the r1869y minimal fixed base rootfs (SquashFS; v10 mtd4 = 576KB / 18 blocks).
 
-目录约定（本脚本位于 <项目>/tools/build/）：
+目录约定（本脚本位于 <项目>/tools/build/，项目根目录下有 src/web/plugins/resources 等）：
   backup/                 原厂 mtd0..mtd5 / 整片备份（只读输入，勿覆盖）
-  tools/build/vendor/     原厂 busybox / uClibc / AIC 固件 / 库文件
-  tools/build/overlay_v3/ 启动脚本与 /etc 覆盖文件
-  tools/build/src/        源码（init_v3.c / plugin-mgr.c / ...）
-  tools/build/prebuilt/   预编译二进制（无 Zig 编译器时直接使用）
-  tools/build/sqfs-ng/    gensquashfs（SquashFS 打包工具）
-  tools/build/out/        本脚本与 build_v10_images.py 的输出目录
+  resources/vendor/       原厂 busybox / uClibc / AIC 固件 / 库文件
+  resources/overlay/      启动脚本与 /etc 覆盖文件
+  src/                    固件 C 源码（init_v3.c / plugin-mgr.c / webd.c / ...）
+  resources/prebuilt/     预编译二进制（无 Zig 编译器时直接使用）
+  resources/sqfs-ng/      gensquashfs（SquashFS 打包工具）
+  build/out/              本脚本与 build_v10_images.py 的输出目录
 
 启动链踩坑提醒（详见 docs/NOTES-启动链踩坑记录.md）：
 - SquashFS 只读，挂载点目录 /mnt/userdata、/mnt/nvrofs、/mnt/imagefs 必须预建；
@@ -25,17 +25,18 @@ import hashlib, os, random, shutil, string, subprocess, sys
 BUILD_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(BUILD_DIR, "..", ".."))
 B = BUILD_DIR
-V = os.path.join(B, "vendor")
-PRE = os.path.join(B, "prebuilt")
-SQ = os.path.join(B, "sqfs-ng", "bin", "gensquashfs.exe")
+SRC = os.path.join(ROOT, "src")
+V = os.path.join(ROOT, "resources", "vendor")
+PRE = os.path.join(ROOT, "resources", "prebuilt")
+SQ = os.path.join(ROOT, "resources", "sqfs-ng", "bin", "gensquashfs.exe")
 # 可选：设置环境变量 ZIG 指向 zig.exe 即可从源码重新编译 init_v3 / plugin-mgr；
-# 未设置时直接使用 tools/build/prebuilt 下的预编译二进制。
+# 未设置时直接使用 resources/prebuilt 下的预编译二进制。
 ZIG = os.environ.get("ZIG", "") or shutil.which("zig") or ""
 OPENSSL = os.environ.get("OPENSSL") or r"C:\Program Files\Git\usr\bin\openssl.exe"
 if not os.path.exists(OPENSSL):
     OPENSSL = shutil.which("openssl") or OPENSSL
-OUTDIR = os.path.join(B, "out")
-WORK = os.path.join(B, "work")
+OUTDIR = os.path.join(ROOT, "build", "out")
+WORK = os.path.join(ROOT, "build", "work")
 MTD4_SIZE = 576 * 1024
 BLOCK = 262144
 
@@ -78,7 +79,7 @@ def compile_arm(src, out):
         return
     run([ZIG, "cc", "-target", "arm-linux-musleabi", "-mcpu=generic+v7a", "-Os", "-static", "-s",
          "-Wall", "-Wextra", "-Wno-unused-parameter", "-o", os.path.join(PRE, out),
-         os.path.join(B, "src", src)])
+         os.path.join(SRC, src)])
 
 def add_file(path, mode):
     pack_entries.append("file %s %04o 0 0 %s" % (path, mode, path.lstrip("/")))
@@ -134,7 +135,7 @@ def main():
                  ("/usr/share", 0o755), ("/usr/share/web", 0o755), ("/usr/share/packages", 0o755)]:
         pack_entries.append("dir %s %04o 0 0" % (d, m))
 
-    ov = os.path.join(B, "overlay_v3")
+    ov = os.path.join(ROOT, "resources", "overlay")
     for root, dirs, files in os.walk(ov):
         for fn in files:
             full = os.path.join(root, fn)
@@ -162,7 +163,7 @@ def main():
     # 默认 WEB 插件包（本地包种子；含轻量 HTTP 服务 webd，首次启动复制到 userdata/packages）
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import xil_pack
-    wp_src = os.path.join(B, "web-plugin")
+    wp_src = os.path.join(ROOT, "src", "plugins", "web")
     wp_stage = os.path.join(WORK, "web_pkg_rootfs_src")
     if os.path.isdir(wp_stage):
         shutil.rmtree(wp_stage)

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Build R1869Y .xil plugin packages into plugins/packages/.
+"""Build R1869Y .xil plugin packages into dist/packages/.
 
 Inputs:
-  plugins/{WIFI,SSH,ADB}/            legacy plugin dirs (PLUGIN.CFG + files)
-  tools/build/web-plugin/            WEB plugin seed (PLUGIN.CFG + run.sh)
-  tools/build/prebuilt/webd          WEB plugin binary
+  src/plugins/{wifi,ssh,adb}/        plugin source dirs (PLUGIN.CFG + files)
+  src/plugins/web/                   WEB plugin seed (PLUGIN.CFG + run.sh)
+  resources/prebuilt/webd            WEB plugin binary
 
 Each package is a custom XIL1869Y v1 file (.xil) carrying system=R1869Y in its
-manifest; see docs/XIL-PACKAGE-FORMAT.md.
+manifest; see docs/XIL-PACKAGE-FORMAT.md. Plugin version comes from each
+plugin's PLUGIN.CFG (bump it whenever the plugin changes).
 """
 import hashlib
 import os
@@ -19,7 +20,7 @@ ROOT = os.path.abspath(os.path.join(BUILD_DIR, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import xil_pack as xp  # noqa: E402
 
-OUT = os.path.join(ROOT, "plugins", "packages")
+OUT = os.path.join(ROOT, "dist", "packages")
 
 
 def pack_one(plugin_id, src_dir):
@@ -38,19 +39,19 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     packed = []
     for plugin_id in ("wifi", "ssh", "adb"):
-        packed.append(pack_one(plugin_id, os.path.join(ROOT, "plugins", plugin_id.upper())))
+        packed.append(pack_one(plugin_id, os.path.join(ROOT, "src", "plugins", plugin_id)))
 
-    # WEB package is assembled from the web-plugin seed + prebuilt/webd.
-    tmp = os.path.join(BUILD_DIR, "work", "web_pkg_src")
+    # WEB package is assembled from the web plugin seed + resources/prebuilt/webd.
+    tmp = os.path.join(ROOT, "build", "work", "web_pkg_src")
     if os.path.isdir(tmp):
         shutil.rmtree(tmp)
     os.makedirs(tmp)
-    seed = os.path.join(BUILD_DIR, "web-plugin")
+    seed = os.path.join(ROOT, "src", "plugins", "web")
     for name in sorted(os.listdir(seed)):
         fp = os.path.join(seed, name)
         if os.path.isfile(fp):
             shutil.copyfile(fp, os.path.join(tmp, name))
-    shutil.copyfile(os.path.join(BUILD_DIR, "prebuilt", "webd"), os.path.join(tmp, "webd"))
+    shutil.copyfile(os.path.join(ROOT, "resources", "prebuilt", "webd"), os.path.join(tmp, "webd"))
     packed.append(pack_one("web", tmp))
 
     lines = []
