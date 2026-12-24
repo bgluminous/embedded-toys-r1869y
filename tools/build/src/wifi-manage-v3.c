@@ -12,14 +12,18 @@
  *   wifi-manage --print-conf <cfg>  print generated wpa_supplicant.conf
  */
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,14 +45,14 @@ static const char *P_CFG = "/tmp/plugins/wifi/wifi.cfg";
 static const char *P_WPACONF = "/tmp/wifi/wpa_supplicant.conf";
 static const char *P_IFACE = "wlan0-vxd";
 static const char *P_WIFI_DEV = "/dev/wifi_device";
-static const char *P_LOG = "/tmp/log/wifi-manage.log";
+static const char *P_LOG = "/tmp/log/plugin-wifi.log";
 static const char *P_WPA = "/bin/wpa_supplicant";
 static const char *P_UDHCPC = "/sbin/udhcpc";
 static const char *P_UDHCPC_SH = "/etc/udhcpc.sh";
 static const char *P_IFCONFIG = "/sbin/ifconfig";
 static const char *P_ROUTE = "/sbin/route";
-static const char *P_WPALOG = "/tmp/log/wpa.log";
-static const char *P_DHCLOG = "/tmp/log/udhcpc.log";
+static const char *P_WPALOG = "/tmp/log/plugin-wifi.log";
+static const char *P_DHCLOG = "/tmp/log/plugin-wifi.log";
 static const char *P_RUN = "/tmp/run";
 static const char *P_UI = "/tmp/plugins/wifi/ui.html";
 static const char *P_UI_SOCK = "/tmp/run/plugin-wifi.sock";
@@ -778,6 +782,10 @@ static struct wifi_ap g_scan_aps[WIFI_SCAN_MAX];
 static int g_scan_count = 0;
 static int g_scan_pass = 0;
 static void scan_collect_results(void);
+static int g_have_cfg = 0;
+static struct wifi_cfg g_status_cfg;
+static pid_t g_wpa_pid = 0;
+static pid_t g_dhc_pid = 0;
 
 static void scan_mon_close(void)
 {
@@ -1096,6 +1104,147 @@ static void ui_handle_scan(int fd, const char *query, int head_only)
     ui_json_reply(fd, 400, "{\"ok\":false,\"error\":\"invalid scan action\"}", head_only);
 }
 
+/* ------------------------------------------------------------------ */
+/* WiFi connection status API (/api/status)                            */
+/* ------------------------------------------------------------------ */
+static int status_kv(const char *line, const char *key, char *out, size_t outsz)
+{
+    size_t kl = strlen(key);
+    if (strncasecmp(line, key, kl) != 0 || line[kl] != '=') return 0;
+    const char *v = line + kl + 1;
+    size_t vl = strlen(v);
+    while (vl > 0 && (v[vl - 1] == '\n' || v[vl - 1] == '\r')) vl--;
+    if (vl >= outsz) vl = outsz - 1;
+    memcpy(out, v, vl);
+    out[vl] = 0;
+    return 1;
+}
+
+static int status_iface_present(void)
+{
+    char path[128];
+    snprintf(path, sizeof(path), "/sys/class/net/%s", P_IFACE);
+    return access(path, F_OK) == 0;
+}
+
+static void status_iface_ipv4(char *ip, size_t ipsz, char *mask, size_t masksz, int *up)
+{
+    if (ipsz) ip[0] = 0;
+    if (masksz) mask[0] = 0;
+    if (up) *up = 0;
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return;
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", P_IFACE);
+    if (ioctl(fd, SIOCGIFFLAGS, &ifr) == 0 && up)
+        *up = (ifr.ifr_flags & IFF_UP) ? 1 : 0;
+    if (ioctl(fd, SIOCGIFADDR, &ifr) == 0) {
+        struct sockaddr_in *sin = (struct sockaddr_in *)&ifr.ifr_addr;
+        inet_ntop(AF_INET, &sin->sin_addr, ip, (socklen_t)ipsz);
+    }
+    if (ioctl(fd, SIOCGIFNETMASK, &ifr) == 0) {
+        struct sockaddr_in *sin = (struct sockaddr_in *)&ifr.ifr_netmask;
+        inet_ntop(AF_INET, &sin->sin_addr, mask, (socklen_t)masksz);
+    }
+    close(fd);
+}
+
+static void status_iface_gateway(char *gw, size_t gwsz)
+{
+    if (gwsz) gw[0] = 0;
+    FILE *f = fopen("/proc/net/route", "r");
+    if (!f) return;
+    char line[256];
+    if (fgets(line, sizeof(line), f)) {
+        while (fgets(line, sizeof(line), f)) {
+            char iface[32];
+            unsigned long dest = 0, gwaddr = 0, flags = 0, mask = 0;
+            unsigned long refcnt = 0, use = 0, metric = 0, mtu = 0, window = 0, irtt = 0;
+            int n = sscanf(line, "%31s %lx %lx %lx %lu %lu %lu %lx %lu %lu %lu",
+                           iface, &dest, &gwaddr, &flags, &refcnt, &use, &metric,
+                           &mask, &mtu, &window, &irtt);
+            if (n < 8) continue;
+            if (strcmp(iface, P_IFACE) != 0 || dest != 0 || !(flags & 0x2)) continue;
+            struct in_addr a;
+            a.s_addr = (in_addr_t)gwaddr;
+            inet_ntop(AF_INET, &a, gw, (socklen_t)gwsz);
+            break;
+        }
+    }
+    fclose(f);
+}
+
+static void ui_handle_status(int fd, int head_only)
+{
+    char wpa_state[40] = "", ssid[80] = "", bssid[40] = "", keymgmt[40] = "";
+    char wpa_ip[40] = "", buf[2048];
+    int freq = 0, signal = 0, has_signal = 0, ifup = 0;
+    if (wifi_ctrl_cmd("STATUS", buf, sizeof(buf)) == 0) {
+        char *save = NULL;
+        for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            status_kv(line, "wpa_state", wpa_state, sizeof(wpa_state));
+            status_kv(line, "ssid", ssid, sizeof(ssid));
+            status_kv(line, "bssid", bssid, sizeof(bssid));
+            status_kv(line, "key_mgmt", keymgmt, sizeof(keymgmt));
+            status_kv(line, "ip_address", wpa_ip, sizeof(wpa_ip));
+            char tmp[32];
+            if (status_kv(line, "freq", tmp, sizeof(tmp))) freq = atoi(tmp);
+        }
+    }
+    if (wifi_ctrl_cmd("SIGNAL_POLL", buf, sizeof(buf)) == 0 && strncmp(buf, "FAIL", 4) != 0) {
+        char *save = NULL;
+        for (char *line = strtok_r(buf, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            char tmp[32];
+            if (status_kv(line, "RSSI", tmp, sizeof(tmp))) { signal = atoi(tmp); has_signal = 1; }
+            if (!freq && status_kv(line, "FREQUENCY", tmp, sizeof(tmp))) freq = atoi(tmp);
+        }
+    }
+    char ifip[40] = "", ifmask[40] = "", gw[40] = "", ip[40] = "";
+    status_iface_ipv4(ifip, sizeof(ifip), ifmask, sizeof(ifmask), &ifup);
+    if (ifip[0]) snprintf(ip, sizeof(ip), "%s", ifip);
+    else if (wpa_ip[0]) snprintf(ip, sizeof(ip), "%s", wpa_ip);
+    status_iface_gateway(gw, sizeof(gw));
+    int iface_ok = status_iface_present();
+    int wpa_ok = g_wpa_pid > 0 && kill(g_wpa_pid, 0) == 0;
+    int dhc_ok = g_dhc_pid > 0 && kill(g_dhc_pid, 0) == 0;
+
+    struct sbuf b;
+    memset(&b, 0, sizeof(b));
+    sb_puts(&b, "{\"ok\":true,\"configured\":");
+    sb_puts(&b, g_have_cfg ? "true" : "false");
+    sb_puts(&b, ",\"config_ssid\":");
+    sb_json_str(&b, g_have_cfg ? g_status_cfg.ssid : "");
+    sb_puts(&b, ",\"config_key_mgmt\":");
+    sb_json_str(&b, g_have_cfg ? g_status_cfg.key_mgmt : "");
+    sb_printf(&b, ",\"config_hidden\":%s", (g_have_cfg && g_status_cfg.hidden) ? "true" : "false");
+    sb_puts(&b, ",\"iface\":");
+    sb_json_str(&b, P_IFACE);
+    sb_printf(&b, ",\"iface_exists\":%s,\"iface_up\":%s", iface_ok ? "true" : "false", ifup ? "true" : "false");
+    sb_printf(&b, ",\"wpa_running\":%s,\"udhcpc_running\":%s", wpa_ok ? "true" : "false", dhc_ok ? "true" : "false");
+    sb_puts(&b, ",\"wpa_state\":");
+    sb_json_str(&b, wpa_state);
+    sb_puts(&b, ",\"ssid\":");
+    sb_json_str(&b, ssid);
+    sb_puts(&b, ",\"bssid\":");
+    sb_json_str(&b, bssid);
+    sb_printf(&b, ",\"freq\":%d", freq);
+    sb_puts(&b, ",\"wpa_key_mgmt\":");
+    sb_json_str(&b, keymgmt);
+    if (has_signal) sb_printf(&b, ",\"signal\":%d", signal);
+    else sb_puts(&b, ",\"signal\":null");
+    sb_puts(&b, ",\"ip\":");
+    sb_json_str(&b, ip);
+    sb_puts(&b, ",\"netmask\":");
+    sb_json_str(&b, ifmask);
+    sb_puts(&b, ",\"gateway\":");
+    sb_json_str(&b, gw);
+    sb_puts(&b, "}");
+    if (b.oom) ui_json_reply(fd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
+    else ui_json_reply(fd, 200, b.p, head_only);
+    free(b.p);
+}
+
 static void ui_handle_client(int fd)
 {
     struct timeval tv;
@@ -1165,6 +1314,10 @@ static void ui_handle_client(int fd)
     }
     if (!strcmp(target, "/api/scan")) {
         ui_handle_scan(fd, query, head_only);
+        return;
+    }
+    if (!strcmp(target, "/api/status")) {
+        ui_handle_status(fd, head_only);
         return;
     }
     if (!strcmp(target, "/api/health")) {
@@ -1575,6 +1728,8 @@ int main(int argc, char **argv)
     int have_cfg = 0;
     struct wifi_cfg cur_cfg;
     memset(&cur_cfg, 0, sizeof(cur_cfg));
+    g_have_cfg = 0;
+    memset(&g_status_cfg, 0, sizeof(g_status_cfg));
     if (read_file(P_CFG, raw, sizeof(raw) - 1, &rlen) >= 0) {
         raw[rlen] = 0;
         struct wifi_cfg cfg;
@@ -1583,6 +1738,8 @@ int main(int argc, char **argv)
         if (pr == 1) {
             cur_cfg = cfg;
             have_cfg = 1;
+            g_have_cfg = 1;
+            g_status_cfg = cfg;
             wlog("loaded config %s: ssid='%.*s' key_mgmt=%s", P_CFG, cfg.ssid_len, cfg.ssid, cfg.key_mgmt);
             apply_cfg(&cur_cfg, P_CFG);
             iface_reset();
@@ -1616,6 +1773,8 @@ int main(int argc, char **argv)
                 if (have_cfg) start_udhcpc(&dhc, now);
             }
         }
+        g_wpa_pid = wpa.pid;
+        g_dhc_pid = dhc.pid;
         if (ui_fd >= 0) {
             struct pollfd pfds[2];
             pfds[0].fd = ui_fd;

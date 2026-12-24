@@ -21,8 +21,8 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginSizes = {web:47152, ssh:240653, wifi:468486, adb:51647, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"ui.html":14062,"wifi-manage":65904,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":89,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginSizes = {web:47152, ssh:240653, wifi:482624, adb:52029, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"ui.html":18342,"wifi-manage":88808,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -56,6 +56,19 @@ MOCK_JS = r"""
     {ssid:"Office-8021X", bssid:"9e:b2:e8:25:b8:d1", freq:2437, signal:-84, security:"enterprise", key_mgmt:""}
   ]
   var WIFI_UI_HTML = __WIFI_UI_HTML__
+  function parseMockCfg(txt) {
+    var o = {};
+    String(txt || "").split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line || line[0] == "#" || line[0] == ";") return;
+      var i = line.indexOf("=");
+      if (i < 0) return;
+      var k = line.slice(0, i).trim().toLowerCase(), v = line.slice(i + 1).trim();
+      if (v.length >= 2 && v[0] == '"' && v[v.length - 1] == '"') v = v.slice(1, -1);
+      o[k] = v;
+    });
+    return o;
+  }
   function rawReply(text, type) {
     return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(text); } });
   }
@@ -63,10 +76,10 @@ MOCK_JS = r"""
   var fsMtime = 1766538000
   var fsFiles = {
     "srv/plugin-mgr.state": {text: "web=1\nssh=1\nwifi=1\nadb=1\n"},
-    "plugins/adb.xil": {size: 51647, binary: true},
+    "plugins/adb.xil": {size: 52029, binary: true},
     "plugins/ssh.xil": {size: 240653, binary: true},
     "plugins/web.xil": {size: 47152, binary: true},
-    "plugins/wifi.xil": {size: 468486, binary: true},
+    "plugins/wifi.xil": {size: 482624, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
     "srv/web/index.html": {text: "<!doctype html>\n<!-- R1869Y 插件控制台页面（离线预览占位） -->\n"},
@@ -194,6 +207,11 @@ MOCK_JS = r"""
     });
     if (u.indexOf("/api/list") === 0) return reply({ ok: true, plugins: plugins });
     if (u.indexOf("/api/plugin/wifi/ui.html") === 0) return rawReply(WIFI_UI_HTML, "text/html");
+    if (u.indexOf("/api/plugin/wifi/api/status") === 0) {
+      var cw = parseMockCfg(configs.wifi), cs = cw.ssid || "";
+      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "" });
+      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: true, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: "192.168.123.103", netmask: "255.255.255.0", gateway: "192.168.123.1" });
+    }
     if (u.indexOf("/api/plugin/wifi/api/scan") === 0) {
       var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
       if (sa === "start") { wifiScanAt = Date.now(); return reply({ ok: true }); }

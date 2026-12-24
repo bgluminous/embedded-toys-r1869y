@@ -4,6 +4,7 @@
 > 记录时间：2026-12-24
 > 2026-12-24 更新：面板改为通用插件设置界面机制——插件包根目录含 `ui.html` 即动态显示“插件设置”，面板只提供 `/api/plugin/<id>/...` → `/tmp/run/plugin-<id>.sock` 通用反向代理并由 iframe 加载插件自带界面；WiFi 设置表单与“搜索附近 WiFi 选 SSID”全部移入 `plugins/WIFI/ui.html`，`wifi-manage` 内置 HTTP/UNIX socket 服务（`/ui.html` + `/api/scan`），未配置时保留扫描用 `wpa_supplicant`；离线构建、插件包/预览、设备 RAM 实测与 userdata 热更新实机验证均通过（未刷 rootfs/分区表/整片）。扫描刷新稳定性修复：`wifi-manage` 用 `ATTACH` 等待 `CTRL-EVENT-SCAN-RESULTS`（避免拿到半截结果）+ 双遍扫描合并 + 90 秒最近结果缓存；`wifi.xil` 468,486 B（MD5 `e9f66cfa686c492a00712c5d22cec45f`）已热更新并验证。
 > 2026-12-24 更新 2：面板移除“来源”列/“筛选插件来源”下拉/详情“来源”行（全部本地包）；新增 `tools/build/make_userdata_jffs2.py`，把 `adb/ssh/web/wifi.xil` + `wifi.cfg` 预置进 v10 默认 userdata JFFS2（`mtd5_userdata_default_3488k.bin`，MD5 `b2f07d9f…`），整片镜像 MD5 `96aa8e36…`、rootfs MD5 `aefe2f45…`；设备内核 jffs2 为 MTD-only，/tmp loop 挂载不可用（EINVAL）；已整片刷入新 firmware/v10 并冷启动验证 JFFS2 正常挂载、四默认插件自动 running、新面板与 WiFi 扫描正常。
+> 2026-12-24 更新 3：WiFi 设置界面新增连接状态卡片 + `/api/status`（wpa STATUS/SIGNAL_POLL + 接口 IP/掩码/网关/进程状态）；WiFi 日志合并到 `/tmp/log/plugin-wifi.log`；ADB `run.sh` 日志包装脚本记录启动/USB 状态/停止并软链 `/tmp/adb.log`。新包 wifi.xil 482,624 B（`407decb6…`）、adb.xil 52,029 B（`d47820ad…`），面板 style.css `bfee0512…`；已热更新设备 userdata 并重载 wifi/adb（保留 wifi.cfg/rootfs）；firmware/v10 离线重建（rootfs `76b4c09e…`、默认 userdata `e00217c2…`、整片 `50450615…`）尚未刷入设备。
 > 清理说明（2026-12-24）：firmware/v6–v9、旧版 out/rollback/work、tools/flash/legacy、旧版报告及旧恢复平台候选（P0/P1）已移除，仅保留 v10、backup/ 与默认 P2；下文涉及的旧路径均为历史记录。
 
 ## 1. 路线 A：设备端自动加载恢复平台（改启动链）【暂缓】

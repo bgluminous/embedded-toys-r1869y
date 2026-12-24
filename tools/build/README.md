@@ -14,12 +14,12 @@
 - `recovery-src/`：恢复平台 U-Boot 源码快照与构建说明（当前快照为 P2（默认）：`common/mini_malloc.c` 替换 dlmalloc、`common/silent_console.c` 直写 PL011 UART1 保留 `printf` 日志、去掉通用 console/stdio/DM serial 栈与 `exports/jumptable`/display 初始化；**P2 已替换为默认 `tools/flash/u-boot-diag.bin`**，构建记录与候选保留在 `out/recovery-p2/`，未写设备 Flash）
 - `preview_web.py`：生成 [Web 控制台离线预览](../../docs/plugin-web-preview.html)（`10.11.11.1`、端口 80、mock 4 个本地插件/包目录树/上传/重载/插件配置 GET+POST/文件管理 GET+POST+目录操作/文件夹大小/目录占用/双环图与闪存分区表，无外链）
 - `pack_recovery.py` / `pack_web.py`：网页资源压缩；`pack_web.py` 的 ZIP 注释带源码 SHA-256 指纹
-- `web/`：新版深色“插件控制台”源文件：插件管理/系统监控/文件管理三页、上传 `.xil`/拖拽、操作列细线图标（设置/启停/日志/重载/详情；settings 在操作列仅对本地 cfg 插件显示）、`PID / 内存` + `包大小` 列、内存双环与存储环形图、系统/插件内存明细、左右两栏插件详情（含 `├─/└─` 目录树、压缩率）、插件设置弹窗（包内含 `ui.html` 的插件动态加载插件自带界面（iframe srcdoc），其他 `cfg` 插件通用文本编辑；保存/保存并重载）、列表已移除“来源”列与来源筛选（全部本地包）、文件管理（默认 `/mnt/userdata/plugins`；根 `/mnt/userdata`；面包屑/上传/下载/新建/重命名/删除/文本编辑；整分区进度条 + 当前目录占用组合条，悬停分段高亮/固定浮层/列表行联动且零布局变动；文件夹计算大小）、闪存分区表（容量（块数）/占总 NAND/使用率/剩余空间（块，1 位小数，不足 1 块显示 `<1块`）/挂载点/权限）
+- `web/`：新版深色“插件控制台”源文件：插件管理/系统监控/文件管理三页、上传 `.xil`/拖拽、操作列细线图标（设置/启停/日志/重载/详情；settings 在操作列仅对本地 cfg 插件显示）、`PID / 内存` + `包大小` 列、内存双环与存储环形图、系统/插件内存明细、左右两栏插件详情（含 `├─/└─` 目录树、压缩率）、插件设置弹窗（包内含 `ui.html` 的插件动态加载插件自带界面（iframe srcdoc，高度 560px；WiFi 界面含连接状态卡片/搜索选 SSID），其他 `cfg` 插件通用文本编辑；保存/保存并重载）、列表已移除“来源”列与来源筛选（全部本地包）、文件管理（默认 `/mnt/userdata/plugins`；根 `/mnt/userdata`；面包屑/上传/下载/新建/重命名/删除/文本编辑；整分区进度条 + 当前目录占用组合条，悬停分段高亮/固定浮层/列表行联动且零布局变动；文件夹计算大小）、闪存分区表（容量（块数）/占总 NAND/使用率/剩余空间（块，1 位小数，不足 1 块显示 `<1块`）/挂载点/权限）
 - `web-plugin/`：WEB 插件种子（`PLUGIN.CFG` `health_port=80`、`run.sh` `exec "$D/webd" -p 80`）
-- `src/`：`init_v3.c`、`plugin-mgr.c`（内置 `puff.c/puff.h` 与仅调试用的 FAT 写入器；本地包扫描 `/mnt/userdata/plugins` + `GETCFG/SETCFG` + 每插件 `/mnt/userdata/cache/<id>` 128 KiB 配额清理；已移除旧本地目录/U盘扫描）、`webd.c`（`GET/POST /api/config`、`GET /api/files`、`GET /api/files/size`、`GET /api/files/usage`、`GET/POST /api/file`、`POST /api/files/op` 文件管理 API（根 `/mnt/userdata`）、`/api/system` mtd `blocks` 字段、任意 `/api/plugin/<id>/...` 通用反向代理到 `/tmp/run/plugin-<id>.sock`）、`swapon.c`、`mtdflash.c`、`wifi-manage-v3.c`（本地 cfg 读取 + `/dev/wifi_device` ioctl 初始化 + 内置 HTTP/UNIX socket 设置界面与 WiFi 扫描 API）
+- `src/`：`init_v3.c`、`plugin-mgr.c`（内置 `puff.c/puff.h` 与仅调试用的 FAT 写入器；本地包扫描 `/mnt/userdata/plugins` + `GETCFG/SETCFG` + 每插件 `/mnt/userdata/cache/<id>` 128 KiB 配额清理；已移除旧本地目录/U盘扫描）、`webd.c`（`GET/POST /api/config`、`GET /api/files`、`GET /api/files/size`、`GET /api/files/usage`、`GET/POST /api/file`、`POST /api/files/op` 文件管理 API（根 `/mnt/userdata`）、`/api/system` mtd `blocks` 字段、任意 `/api/plugin/<id>/...` 通用反向代理到 `/tmp/run/plugin-<id>.sock`）、`swapon.c`、`mtdflash.c`、`wifi-manage-v3.c`（本地 cfg 读取 + `/dev/wifi_device` ioctl 初始化 + 内置 HTTP/UNIX socket 设置界面、`/api/scan` 与 `/api/status` 连接状态 API；WiFi 日志合并到 `/tmp/log/plugin-wifi.log`）
 - `overlay_v3/`：`/etc/init.d/boot`（预建 `cache`/`etc_rw`/`var`/`srv`/`plugins`，清理空的遗留 `srv/plugins`，首启播种 `srv/web` 与 `plugins/web.xil`）、`etc/udhcpd.conf`、`/etc/init.d/usb-gadget`（`functions=rndis,adb`，无 mass_storage/LUN）等
 - `vendor/`：原厂 busybox/uClibc/AIC 固件/库
-- `prebuilt/`：`init_v3`、`plugin-mgr` 106,904 B（MD5 `3e1f6335cbb3ae20f7b1767e1fb41488`）、`webd` 85,652 B（MD5 `a9dc15bdb7339ec2fa531293de5586f9`）、`plugin-web.zip` 24,723 B（MD5 `0a27ef02ec0a7a837ab57bf5eb6ba713`）、`swapon`、`mtdflash`、`wifi-manage-v3` 65,904 B（MD5 `f42d61c426d498b81a74d6cf3586d8d9`）；WIFI 插件另含 `ui.html` 14,062 B、`dropbear`、`dropbear_ed25519_host_key`
+- `prebuilt/`：`init_v3`、`plugin-mgr` 106,904 B（MD5 `3e1f6335cbb3ae20f7b1767e1fb41488`）、`webd` 85,652 B（MD5 `a9dc15bdb7339ec2fa531293de5586f9`）、`plugin-web.zip` 24,723 B（MD5 `c5c6f376264b1d4560ecc8e453dabffc`）、`swapon`、`mtdflash`、`wifi-manage-v3` 88,808 B（MD5 `cde7d487a2f3315c2089eff79e6d1a61`）；WIFI 插件另含 `ui.html` 18,342 B、`dropbear`、`dropbear_ed25519_host_key`
 - `sqfs-ng/`：gensquashfs / rdsquashfs
 
 ## 环境要求
@@ -38,13 +38,13 @@
 - 配置与更新：Web `GET/POST /api/config?id=` 或 `ctl GETCFG/SETCFG` 读写 `/mnt/userdata/plugins/<id>.cfg`（≤8 KiB），保存只置 `has_update`；`ctl reload <ID>` 或 Web 重载/保存并重载才重新加载并重启（5 秒试用/健康检查失败回滚）；Web 上传已运行插件返回 `pending=true`。WiFi 使用本地 `wifi.cfg`，不再读取 `WIFI.TXT`；插件包内含 `ui.html` 时面板自动显示“插件设置”并经 `/api/plugin/<id>/...` 加载插件自带界面。文件管理 API 提供 `/mnt/userdata` 下的目录浏览/上传/下载/编辑/新建/重命名/删除/文件夹大小/目录占用（默认前端入口 `/mnt/userdata/plugins`）。
 - 插件运行数据：解包/暂存内存 `/tmp/plugins/<ID>`（重启清空）；临时/缓存目录 `/mnt/userdata/cache/<ID>`（128 KiB 配额自动清理，卸载删除，重启保留）；运行内存按插件自身设计使用；`plugin-mgr` 不创建 `/tmp/plugin-data`/不设置 `PLUGIN_DATA`。
 - ADB 插件：`plugins/ADB/LIB/libnvram.so` 替换为 `src/adb_libnvram_stub.c` 编译的无 libc 依赖内存属性桩（2,156 B，仅导出 `cfg_get_item/cfg_set/cfg_save`）；原厂 `libnvram.so` 的 `cfg_get_item` 阻塞在缺失的 NV 服务消息队列，导致 vendor `adbd` 无法打开 `/dev/android_adb`、PC 侧显示 `offline`。
-- WiFi 插件：`wifi-manage` 启动时对 `/dev/wifi_device` 执行 `ioctl(fd, 1UL, 0)` 创建 `wlan0`/`wlan0-vxd`；清单 `cfg=1`/`cfg_default=default.cfg`，从 `$PLUGIN_CFG` 读取本地配置；配置有效时启动 `wpa_supplicant -Dnl80211` + `udhcpc`；未配置/配置无效时以无 network 的扫描配置保持 `wpa_supplicant` 运行，供 Web 扫描周边 AP；内置 HTTP/UNIX socket 服务（`/tmp/run/plugin-wifi.sock`）提供 `ui.html` 与 `/api/scan`（通过 `ATTACH` 监听 `CTRL-EVENT-SCAN-RESULTS` 等待扫描完成，双遍扫描合并 + 90 秒最近结果缓存，`scanning:true` 时前端不渲染，完成后返回完整列表）；`run.sh` 设置 `WM_WPA` 与 `WM_UI`。
+- WiFi 插件：`wifi-manage` 启动时对 `/dev/wifi_device` 执行 `ioctl(fd, 1UL, 0)` 创建 `wlan0`/`wlan0-vxd`；清单 `cfg=1`/`cfg_default=default.cfg`，从 `$PLUGIN_CFG` 读取本地配置；配置有效时启动 `wpa_supplicant -Dnl80211` + `udhcpc`；未配置/配置无效时以无 network 的扫描配置保持 `wpa_supplicant` 运行，供 Web 扫描周边 AP；内置 HTTP/UNIX socket 服务（`/tmp/run/plugin-wifi.sock`）提供 `ui.html`、`/api/scan`（通过 `ATTACH` 监听 `CTRL-EVENT-SCAN-RESULTS` 等待扫描完成，双遍扫描合并 + 90 秒最近结果缓存，`scanning:true` 时前端不渲染，完成后返回完整列表）与 `/api/status`（wpa STATUS/SIGNAL_POLL + 接口 IP/掩码/网关/进程状态，供设置界面顶部连接状态卡片 2.5 秒刷新）；WiFi 日志合并到 `/tmp/log/plugin-wifi.log`（wifi-manage/wpa_supplicant/udhcpc）；WIFI 插件另含 `ui.html` 18,342 B（状态卡片/扫描列表/配置表单）。ADB 插件 `run.sh`（883 B）为日志包装脚本，记录启动、`/dev/android_adb` 状态、USB gadget 状态变化与停止/退出到 `/tmp/log/plugin-adb.log` 并软链 `/tmp/adb.log`；`run.sh` 设置 `WM_WPA` 与 `WM_UI`。
 
 ## 插件控制台与 WEB 端口
 
 - 设备地址 `http://10.11.11.1/`（webd 默认 `-p 80`；`web-plugin/run.sh` 传 `-p 80`，`health_port=80`）。
 - 原 `8080`/`5080` 端口已弃用；PC RNDIS 静态 `10.11.11.100/24`。
-- 网页资源的打包命令为 `python tools\build\pack_web.py --terser <terser bin>`，随后运行 `python tools\build\preview_web.py`。当前 ZIP 为 24,723 B（MD5 `0a27ef02ec0a7a837ab57bf5eb6ba713`），解压后共 65,186 B（app.js 40,213 B / `8cb74430…`，index.html 5,177 B / `3d3a2d99…`，style.css 19,796 B / `3b98d77d…`；app.js 整分区条块数动态读取 `/api/system` mtd5 `blocks`，当前显示 `32/109 块`；插件设置弹窗对带 `ui.html` 的插件加载插件自带界面；已移除“来源”列/来源筛选/详情来源行）。
+- 网页资源的打包命令为 `python tools\build\pack_web.py --terser <terser bin>`，随后运行 `python tools\build\preview_web.py`。当前 ZIP 为 24,723 B（MD5 `c5c6f376264b1d4560ecc8e453dabffc`），解压后共 65,186 B（app.js 40,213 B / `8cb74430…`，index.html 5,177 B / `3d3a2d99…`，style.css 19,796 B / `bfee0512…`，插件 iframe 高度 560px；app.js 整分区条块数动态读取 `/api/system` mtd5 `blocks`，当前显示 `32/109 块`；插件设置弹窗对带 `ui.html` 的插件加载插件自带界面；已移除“来源”列/来源筛选/详情来源行）。
 - 插件和文件列表的操作列都采用细线图标。设置和编辑等可选操作位于左侧，常用操作靠右对齐。文件管理中的两条图等宽，分别显示整分区使用率和当前目录中各项的相对占比。
 - 更新现有设备：解压 `plugin-web.zip` 三文件到 `/mnt/userdata/srv/web/`；web 使用本地包 `/mnt/userdata/plugins/web.xil`（Web 上传或复制到该目录后 `reload web`）。
 
@@ -66,9 +66,9 @@ python .\preview_web.py
 - `mtd1_nvrofs_squashfs_32k.bin`（`afbe59981c2c9e075695c0f8d27837b3`）
 - `mtd2_uboot_stock_160k.bin`（`8edf4b305ae84497e3011dc47b4bf257`）
 - `mtd3_imagefs_merged_3904k.bin`（`b338e268ddb75f8999dcabf4483a8056`）
-- `mtd4_rootfs_clean_576k.bin`（**576K / 18 块 / 589,824 B**；SquashFS 565,248 B / 552.0 KiB / 95.8%；MD5 `aefe2f45ae35f78f546685d47e132a79`）
-- `mtd5_userdata_default_3488k.bin`（**3488K / 109 块 / 3,571,712 B**；JFFS2 预置 4 个默认插件包 + `wifi.cfg`；MD5 `b2f07d9fd81dae45f1adda983085d2c9`）
-- `flash_v10_full_8MiB.bin`（MD5 `96aa8e3666950270b95b2cc3e54c972d`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB，无间隙）、`checksums.txt`
+- `mtd4_rootfs_clean_576k.bin`（**576K / 18 块 / 589,824 B**；SquashFS 565,248 B / 552.0 KiB / 95.8%；MD5 `76b4c09ea98e5a718fe405be0309533a`）
+- `mtd5_userdata_default_3488k.bin`（**3488K / 109 块 / 3,571,712 B**；JFFS2 预置 4 个默认插件包 + `wifi.cfg`；MD5 `e00217c268896af4333910d990f5eb02`）
+- `flash_v10_full_8MiB.bin`（MD5 `504506152614ddbd86b406efc95dc246`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB，无间隙）、`checksums.txt`
 
 已发布 `firmware/v10/` 与上述校验值一致。`make_rootfs_v3.py` 每次运行会改变 `/etc/shadow` salt 从而改变 rootfs md5（默认密码 `r1869y`）。整片镜像 userdata 为预置默认 JFFS2（含 `adb/ssh/web/wifi.xil` + `wifi.cfg`）；首启仍播种 `web.xil` 到 `/mnt/userdata/plugins/web.xil` 与页面到 `/mnt/userdata/srv/web`，四个默认插件自动运行，无需手工补插件。
 
