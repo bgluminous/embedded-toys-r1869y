@@ -102,7 +102,7 @@ file=run.sh,0755,133,<sha256>
 
 - `plugin-mgr ctl reload <ID>` 或 Web `POST /api/action`（`action=reload&id=`）：重新解析磁盘最高优先级候选、解压/解包、快照新 cfg、重启并进入 5 秒试用；失败自动回滚旧版并保持 `has_update`。
 - `restart` 只重启当前内存快照；`start` 使用当前内存快照；禁用后 `enable` 若 `has_update` 会自动先重载最新版。
-- **Web 配置管理**：`GET /api/config?id=` 调用 `plugin-mgr ctl GETCFG <id>` 读取本地 `<id>.cfg`（返回 `content`/`size`/`file`/`path`/`has_update`）；`POST /api/config?id=` 将原始 cfg 文本（≤8 KiB）写入 `/mnt/userdata/plugins/.cfg.incoming.tmp`，再调用 `ctl SETCFG <id>` 原子替换本地 `<id>.cfg`，保存只置 `has_update=true`；随后 `POST /api/action action=reload&id=` 使新配置生效。`GETCFG/SETCFG` 只对本地包且 `cfg=1` 的插件开放。
+- **Web 配置管理**：`GET /api/config?id=` 调用 `plugin-mgr ctl GETCFG <id>` 读取本地 `<id>.cfg`（返回 `content`/`size`/`file`/`path`/`has_update`）；`POST /api/config?id=` 将原始 cfg 文本（≤8 KiB）写入 `/mnt/userdata/plugins/.cfg.incoming.tmp`，再调用 `ctl SETCFG <id>` 原子替换本地 `<id>.cfg`，保存只置 `has_update=true`；随后 `POST /api/action action=reload&id=` 使新配置生效。`GETCFG/SETCFG` 只对本地包且 `cfg=1` 的插件开放。插件包根目录含 `ui.html` 时，面板自动显示“插件设置”并加载插件自带界面：`webd` 通过通用反向代理 `/api/plugin/<id>/...` 连接插件在 `/tmp/run/plugin-<id>.sock` 的本地 HTTP 服务（读取 `/ui.html` 与插件 API）；面板前端不含插件专属逻辑。
 - **Web 上传**：`POST /api/upload` 原始 `.xil`（≤2 MiB）流式写 `/mnt/userdata/plugins/.incoming.tmp`，`ctl install` 完整校验（含解压校验）后原子写 `<ID>.xil` 并扫描；未加载→直接启用 `pending=false`；已加载→返回 `pending=true` 与当前 `loaded_version`，等待用户重载。
 - **卸载**：`ctl uninstall <ID>` 删除本地 `/mnt/userdata/plugins/<ID>.xil` + 同名 `.cfg`，并删除 `/mnt/userdata/cache/<ID>`；插件运行内存/暂存不保留。
 
@@ -118,7 +118,7 @@ file=run.sh,0755,133,<sha256>
 
 1. 源码目录包含运行文件与 `PLUGIN.CFG`（`name/version/entry/autostart/health_port`，可选 `cfg`/`cfg_default`/`sha256=`）。
 2. `entry` 必须为可执行入口（建议 `run.sh`）；用 `D=$(dirname "$0")` 或 `$PLUGIN_DIR` 定位包内文件。
-3. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 124 B `default.cfg`）。
+3. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 124 B `default.cfg`）。若插件自带设置界面，在包根放 `ui.html` 并由插件进程在 `/tmp/run/plugin-<id>.sock` 提供 HTTP 服务（`GET /ui.html` 与插件 API）；面板会自动显示“插件设置”，界面通过 `/api/config?id=<id>`、`/api/action` 与 `/api/plugin/<id>/...` 完成配置/扫描等交互，新增插件界面无需修改面板服务（当前 `wifi` 即此模式：`ui.html` + `wifi-manage` 内置服务提供 `/api/scan`）。
 4. 插件临时/缓存文件优先写 `$TMPDIR`（即 `$PLUGIN_CACHE`=`/mnt/userdata/cache/<id>`），单插件总量应 ≤128 KiB（超限会被 plugin-mgr 删最旧文件）；运行时 pid/socket 等短生命周期文件可放 `/tmp` 或 `/tmp/run`（重启清空）；不要依赖重启后保留内存文件。当前 SSH 的 `dropbear.pid` 使用 `/tmp/run/dropbear.pid`，WiFi 读取快照 `/tmp/plugins/wifi/wifi.cfg` 并生成 `/tmp/wifi/wpa_supplicant.conf`。
 5. 版本递增便于多包选择；同 ID 新包替换后签名变化即触发 `has_update`。
 6. 用 `tools/xil_pack.py` 打包（默认压缩），用设备 `plugin-mgr pkg verify|unpack <file.xil>` 离线自检。
@@ -136,7 +136,7 @@ ADB 包内 `LIB/libnvram.so` 为 `tools/build/src/adb_libnvram_stub.c` 编译的
 
 插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil`）；ID 匹配与状态查询不区分大小写。
 
-`tools/build/make_plugin_packages.py` 生成 `plugins/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前：wifi **456,223** / ssh 240,653 / adb 51,647 / web **46,649** B，均压缩；`wifi` 包内含 `default.cfg` 124 B 与 `wifi-manage` 52,048 B，清单 `cfg=1`/`cfg_default=default.cfg`；`web` 包内含 `webd` 84,340 B 与 `run.sh`，其中 webd 提供插件设置、文件管理、文件夹大小与目录占用 API）。
+`tools/build/make_plugin_packages.py` 生成 `plugins/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前：wifi **467,320** / ssh 240,653 / adb 51,647 / web **47,152** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`ui.html` 14,062 B 与 `wifi-manage` 63,672 B，清单 `cfg=1`/`cfg_default=default.cfg`；`web` 包内含 `webd` 85,652 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用与通用插件 UI 代理 API）。
 
 ```sh
 /usr/sbin/plugin-mgr ctl list
@@ -149,4 +149,4 @@ ADB 包内 `LIB/libnvram.so` 为 `tools/build/src/adb_libnvram_stub.c` 编译的
 /usr/sbin/plugin-mgr fatw rootwrite IMG NAME LOCALFILE   # legacy 调试，不参与插件加载
 ```
 
-Web 控制台：`http://10.11.11.1/`（端口 80）；插件列表操作列齿轮“插件设置”（仅本地 cfg 插件显示，当前为 wifi）或详情 → “插件设置”读取/保存 `/mnt/userdata/plugins/<id>.cfg`（`wifi` 为 SSID/密码/加密方式/隐藏 SSID 表单，其他插件为文本编辑），支持保存与保存并重载；顶部“文件管理”选单根 `/mnt/userdata`、默认进入 `/mnt/userdata/plugins`，可浏览 `cache`/`etc_rw`/`plugins`/`srv`/`var`，支持上传（≤2 MiB）/下载/新建文件夹/重命名/递归删除/文本编辑（≤64 KiB），顶部两条图（整分区使用率 + 当前目录占用组合，悬停高亮固定浮层且不改布局），文件夹行可点计算器递归统计大小；后端通过 `/api/files`、`/api/file`、`/api/files/op`、`/api/files/size`、`/api/files/usage` 限制范围并防路径穿越。
+Web 控制台：`http://10.11.11.1/`（端口 80）；插件列表操作列齿轮“插件设置”（本地包且含 `ui.html` 或 `cfg=1`）或详情 → “插件设置”：带 `ui.html` 的插件（当前为 wifi）动态加载插件自带界面（面板经 `/api/plugin/<id>/...` 代理到 `/tmp/run/plugin-<id>.sock`；WiFi 界面提供 SSID/密码/加密方式/隐藏 SSID 表单与“搜索附近 WiFi”扫描选 SSID），其他 `cfg=1` 插件读取/保存 `/mnt/userdata/plugins/<id>.cfg` 文本，支持保存与保存并重载；顶部“文件管理”选单根 `/mnt/userdata`、默认进入 `/mnt/userdata/plugins`，可浏览 `cache`/`etc_rw`/`plugins`/`srv`/`var`，支持上传（≤2 MiB）/下载/新建文件夹/重命名/递归删除/文本编辑（≤64 KiB），顶部两条图（整分区使用率 + 当前目录占用组合，悬停高亮固定浮层且不改布局），文件夹行可点计算器递归统计大小；后端通过 `/api/files`、`/api/file`、`/api/files/op`、`/api/files/size`、`/api/files/usage` 限制范围并防路径穿越。

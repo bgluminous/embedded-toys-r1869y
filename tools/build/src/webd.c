@@ -19,6 +19,7 @@
  *   POST /api/upload   (raw .xil plugin package body, <= 2 MiB; XIL1869Y only)
  *   GET/POST /api/config?id=<id> (read/save local plugin .cfg, <= 8 KiB)
  *        streams to /mnt/userdata/plugins/.incoming.tmp, then plugin-mgr INSTALL
+ *   ANY  /api/plugin/<id>/... (proxy to plugin settings UI/API at /tmp/run/plugin-<id>.sock)
  *   GET  /api/files?path=<rel>   (list directory under /mnt/userdata)
  *   GET  /api/files/size?path=<rel> (recursive folder size)
  *   GET  /api/files/usage?path=<rel> (current directory usage composition)
@@ -1286,6 +1287,97 @@ static int handle_api_upload(int cfd, size_t content_len, const char *pre, size_
     return http_json(cfd, 400, g_ctl, 0);
 }
 
+/* ------------------------------------------------------------------ */
+/* Generic plugin UI/API reverse proxy                                 */
+/* Plugin <id> may run an HTTP server on /tmp/run/plugin-<id>.sock     */
+/* (e.g. its own settings page + scan API).  The panel itself has no   */
+/* plugin-specific knowledge: it loads <id>'s ui.html via this proxy   */
+/* and proxies /api/plugin/<id>/... to the same socket.                */
+/* ------------------------------------------------------------------ */
+static int handle_api_plugin_proxy(int cfd, const char *path, const char *method,
+                                   const char *query, const char *body, size_t bodylen,
+                                   int head_only)
+{
+    const char *p = path + strlen("/api/plugin/");
+    const char *slash = strchr(p, '/');
+    size_t idlen = slash ? (size_t)(slash - p) : strlen(p);
+    char id[32];
+    if (idlen == 0 || idlen >= sizeof(id))
+        return http_json(cfd, 400, "{\"ok\":false,\"error\":\"invalid plugin id\"}", head_only);
+    memcpy(id, p, idlen);
+    id[idlen] = 0;
+    if (!valid_id(id))
+        return http_json(cfd, 400, "{\"ok\":false,\"error\":\"invalid plugin id\"}", head_only);
+    const char *rest = slash ? slash : "/";
+    char sockpath[128];
+    snprintf(sockpath, sizeof(sockpath), "/tmp/run/plugin-%s.sock", id);
+    int s = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (s < 0)
+        return http_json(cfd, 503, "{\"ok\":false,\"error\":\"plugin UI unavailable\"}", head_only);
+    struct timeval tv;
+    tv.tv_sec = 4;
+    tv.tv_usec = 0;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
+    setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof(tv));
+    struct sockaddr_un sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sun_family = AF_UNIX;
+    snprintf(sa.sun_path, sizeof(sa.sun_path), "%s", sockpath);
+    if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+        close(s);
+        return http_json(cfd, 503, "{\"ok\":false,\"error\":\"plugin UI service not running\"}", head_only);
+    }
+    char hdr[1800];
+    int hn = snprintf(hdr, sizeof(hdr),
+                      "%s %s%s%s HTTP/1.1\r\nHost: plugin-%s\r\nConnection: close\r\n"
+                      "Content-Length: %zu\r\n\r\n",
+                      method, rest, query[0] ? "?" : "", query, id, bodylen);
+    if (hn < 0 || (size_t)hn >= sizeof(hdr)) {
+        close(s);
+        return http_json(cfd, 400, "{\"ok\":false,\"error\":\"plugin request too large\"}", head_only);
+    }
+    int bad = send_all(s, hdr, (size_t)hn) != 0;
+    if (!bad && bodylen && send_all(s, body, bodylen) != 0) bad = 1;
+    if (bad) {
+        close(s);
+        return http_json(cfd, 502, "{\"ok\":false,\"error\":\"plugin UI write failed\"}", head_only);
+    }
+    size_t cap = 8192, len = 0;
+    char *resp = malloc(cap);
+    if (!resp) {
+        close(s);
+        return http_json(cfd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
+    }
+    char buf[4096];
+    while (len < 262144) {
+        ssize_t n = recv(s, buf, sizeof(buf), 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (n == 0) break;
+        if (len + (size_t)n + 1 > cap) {
+            size_t nc = cap;
+            while (nc < len + (size_t)n + 1) nc *= 2;
+            if (nc > 262144 + 4096) nc = 262144 + 4096;
+            char *np = realloc(resp, nc);
+            if (!np) break;
+            resp = np;
+            cap = nc;
+        }
+        memcpy(resp + len, buf, (size_t)n);
+        len += (size_t)n;
+    }
+    close(s);
+    if (!len) {
+        free(resp);
+        return http_json(cfd, 502, "{\"ok\":false,\"error\":\"plugin UI empty response\"}", head_only);
+    }
+    int rc = send_all(cfd, resp, len);
+    free(resp);
+    return rc;
+}
+
 static int handle_client(int cfd)
 {
     struct timeval tv;
@@ -1387,6 +1479,9 @@ static int handle_client(int cfd)
         if (body_got != content_len) return http_text(cfd, 400, "Bad Request\n", head_only);
     }
     g_body[body_got] = 0;
+
+    if (!strncmp(g_path, "/api/plugin/", 12))
+        return handle_api_plugin_proxy(cfd, g_path, method, g_query, g_body, content_len, head_only);
 
     if (is_post) {
         if (!strcmp(g_path, "/api/files/op")) return handle_api_file_op(cfd, head_only);

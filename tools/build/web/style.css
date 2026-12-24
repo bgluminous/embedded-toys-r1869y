@@ -218,6 +218,8 @@ dialog.config{width:min(640px,94%)}
 .cfgform label{background:none;border:0;padding:0;height:auto;color:var(--muted);font-size:13px}
 .cfgform input[type=text],.cfgform input[type=password],.cfgform select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#101215;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}
 .cfgform input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
+dialog.config.pluginui-dialog{width:min(700px,96%)}
+.pluginui{display:block;width:100%;height:min(66vh,500px);min-height:360px;border:1px solid var(--line);border-radius:5px;background:#101214}
 dialog textarea{width:100%;min-height:220px;resize:vertical;background:#101214;border:1px solid var(--line);border-radius:4px;padding:10px;color:#e6ecef;font:12px/1.55 var(--mono);outline:none}
 #toast{position:fixed;bottom:30px;left:50%;translate:-50% 0;max-width:92%;background:#23282e;border:1px solid #42484e;border-radius:5px;box-shadow:0 6px 32px #0005;padding:11px 18px;overflow-wrap:anywhere}
 [hidden]{display:none!important}

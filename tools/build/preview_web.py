@@ -2,6 +2,7 @@
 """Generate docs/plugin-web-preview.html: single-file offline preview of the
 R1869Y Web plugin manager (real web/index.html + style.css + app.js, with a
 mock fetch() layer and simulated plugin data; no external resources)."""
+import json
 import os
 
 B = os.path.dirname(os.path.abspath(__file__))
@@ -16,12 +17,12 @@ MOCK_JS = r"""
   var pluginFiles = {
     web: ["run.sh","webd"],
     ssh: ["dropbear","dropbear_ed25519_host_key","run.sh"],
-    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","run.sh","wifi-manage","wpa_supplicant"],
+    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","run.sh","ui.html","wifi-manage","wpa_supplicant"],
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginSizes = {web:46673, ssh:240653, wifi:456223, adb:51647, demo:2048}
-  var pluginFileSize = {web:{webd:84452,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"wifi-manage":52048,wpa_supplicant:528808,"run.sh":130,"default.cfg":124}, adb:{adbd:30700,"run.sh":89,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginSizes = {web:47152, ssh:240653, wifi:467320, adb:51647, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"ui.html":14062,"wifi-manage":63672,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":89,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -46,14 +47,26 @@ MOCK_JS = r"""
   var configs = {
     wifi: "# R1869Y wifi configuration (editable in the Web console)\n# ssid=MyWiFi\n# password=MyPassword\n# key_mgmt=WPA-PSK\n# hidden=0\n"
   }
+  var wifiScanAt = 0, wifiScanResults = [
+    {ssid:"Luminous Smart", bssid:"a4:a9:30:80:75:96", freq:2412, signal:-52, security:"psk", key_mgmt:"WPA-PSK"},
+    {ssid:"Luminous Temporary", bssid:"64:09:80:72:31:28", freq:2472, signal:-59, security:"psk", key_mgmt:"WPA-PSK"},
+    {ssid:"Luminous-Guest", bssid:"64:09:80:72:31:29", freq:2472, signal:-66, security:"open", key_mgmt:"NONE"},
+    {ssid:"Luminous-WiFi6", bssid:"a4:a9:30:80:75:97", freq:5180, signal:-71, security:"mixed", key_mgmt:"WPA-PSK SAE"},
+    {ssid:"CU_h6X7", bssid:"9e:b2:e8:25:b8:d0", freq:2462, signal:-81, security:"psk", key_mgmt:"WPA-PSK"},
+    {ssid:"Office-8021X", bssid:"9e:b2:e8:25:b8:d1", freq:2437, signal:-84, security:"enterprise", key_mgmt:""}
+  ]
+  var WIFI_UI_HTML = __WIFI_UI_HTML__
+  function rawReply(text, type) {
+    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(text); } });
+  }
   var fsDirs = {"": true, cache: true, etc_rw: true, "etc_rw/psnv": true, plugins: true, srv: true, "srv/web": true, var: true}
   var fsMtime = 1766538000
   var fsFiles = {
     "srv/plugin-mgr.state": {text: "web=1\nssh=1\nwifi=1\nadb=1\n"},
     "plugins/adb.xil": {size: 51647, binary: true},
     "plugins/ssh.xil": {size: 240653, binary: true},
-    "plugins/web.xil": {size: 46673, binary: true},
-    "plugins/wifi.xil": {size: 456223, binary: true},
+    "plugins/web.xil": {size: 47152, binary: true},
+    "plugins/wifi.xil": {size: 467320, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
     "srv/web/index.html": {text: "<!doctype html>\n<!-- R1869Y 插件控制台页面（离线预览占位） -->\n"},
@@ -180,6 +193,16 @@ MOCK_JS = r"""
       ]
     });
     if (u.indexOf("/api/list") === 0) return reply({ ok: true, plugins: plugins });
+    if (u.indexOf("/api/plugin/wifi/ui.html") === 0) return rawReply(WIFI_UI_HTML, "text/html");
+    if (u.indexOf("/api/plugin/wifi/api/scan") === 0) {
+      var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
+      if (sa === "start") { wifiScanAt = Date.now(); return reply({ ok: true }); }
+      if (sa === "results") {
+        if (!wifiScanAt || Date.now() - wifiScanAt < 900) return reply({ ok: true, results: [] });
+        return reply({ ok: true, results: wifiScanResults });
+      }
+      return reply({ ok: false, error: "invalid scan action" });
+    }
     if (u.indexOf("/api/config") === 0) {
       var cid = new URLSearchParams(u.split("?")[1] || "").get("id");
       var cp = find(cid);
@@ -295,6 +318,16 @@ def main():
     html = open(os.path.join(WEB, "index.html"), encoding="utf-8").read()
     css = open(os.path.join(WEB, "style.css"), encoding="utf-8").read()
     js = open(os.path.join(WEB, "app.js"), encoding="utf-8").read()
+    ui_path = os.path.join(ROOT, "plugins", "WIFI", "ui.html")
+    ui = open(ui_path, encoding="utf-8").read()
+    # Offline preview: the plugin UI iframe reuses the parent mock fetch().
+    mock_head = '<head>\n<script>window.fetch=parent.fetch.bind(parent);</script>'
+    if "<head>" not in ui:
+        raise SystemExit("WIFI ui.html missing <head>")
+    ui = ui.replace("<head>", mock_head, 1)
+    mock = (MOCK_JS
+            .replace("__WIFI_UI_HTML__", json.dumps(ui, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__WIFI_UI_SIZE__", str(os.path.getsize(ui_path))))
     html = html.replace("<title>R1869Y 插件管理</title>", "<title>R1869Y 插件管理（离线预览）</title>")
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'">')
     if js.count('historyData=[]') != 1 or html.count('<script src="/app.js"></script>') != 1:
@@ -309,7 +342,7 @@ def main():
     ])""")
     html = html.replace('<link rel="stylesheet" href="/style.css">', "<style>\n" + css + "</style>")
     html = html.replace('<script src="/app.js"></script>',
-                        "<script>\n" + MOCK_JS + "\n</script>\n<script>\n" + js + "\n</script>")
+                        "<script>\n" + mock + "\n</script>\n<script>\n" + js + "\n</script>")
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write(html)

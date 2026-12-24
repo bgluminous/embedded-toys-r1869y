@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WiFi 设置</title>
+<style>
+:root{color-scheme:dark;--bg:#101214;--line:#2b3034;--muted:#97a1a9;--mint:#5be5b0;--mono:Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:#d5dadf;font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+body{padding:10px 14px 8px;overflow:auto}
+button,input,select{color:inherit;font:inherit;border:0;background:none;padding:0}
+button,select{cursor:pointer}
+button{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:4px;transition:background .15s,color .15s,transform .15s}
+button:hover{background:#ffffff09}
+button:active{transform:scale(.97)}
+button:disabled{pointer-events:none;opacity:.45}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
+#meta{font-size:12px;color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:center}
+.form label{color:var(--muted);font-size:13px}
+.form .top{align-self:start;padding-top:9px}
+input[type=text],input[type=password],select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#0d0f11;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}
+input[type=text]:focus,input[type=password]:focus,select:focus{border-color:var(--mint)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
+.fld{min-width:0}
+.scanbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.scanbtn{height:34px;padding:0 12px;border:1px solid #363c41;background:#0d0f11;color:#e6ecef;font-size:13px;white-space:nowrap}
+.scanbtn:hover{border-color:var(--mint);color:var(--mint);background:#0d0f11}
+.scanbtn.busy .icon{animation:spin .9s linear infinite}
+.scanstat{font-size:12px;color:var(--muted)}
+.scanstat.ok{color:var(--mint)}
+.scanstat.bad{color:#ff9a8a}
+.scanlist{margin-top:7px;max-height:148px;overflow:auto;border:1px solid var(--line);border-radius:5px;background:#0d0f11;padding:4px}
+.scanrow{width:100%;height:35px;padding:0 8px;gap:9px;justify-content:flex-start;text-align:left;font-size:13px;color:#dfe6ea}
+.scanrow:hover,.scanrow:focus-visible{background:#1b2125;color:#fff}
+.scanrow.active{background:#163128;color:var(--mint)}
+.scanrow.unsupported,.scanrow.unsupported:hover{color:#7f8a91;background:none;cursor:not-allowed}
+.sig{display:flex;align-items:flex-end;gap:2px;width:18px;height:14px;flex:none}
+.sig i{display:block;width:3px;border-radius:1px;background:#3b444a}
+.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:7px}.sig i:nth-child(3){height:10px}.sig i:nth-child(4){height:14px}
+.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2),.sig.s3 i:nth-child(-n+3),.sig.s4 i{background:var(--mint)}
+.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2){background:#f0a85b}
+.scanname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sectag{font-size:11px;line-height:18px;padding:0 6px;border-radius:3px;background:#1d2428;color:#9fb0b9;white-space:nowrap;flex:none}
+.sectag.psk{color:#7fd7e8;background:#182a30}
+.sectag.sae,.sectag.mixed{color:#c9b8ff;background:#282243}
+.sectag.open{color:var(--mint);background:#163128}
+.sectag.unsupported{color:#ff9a8a;background:#321e1c}
+.scandbm{font:11px var(--mono);color:var(--muted);white-space:nowrap;flex:none}
+.scanhint{margin:5px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
+.msg{margin:7px 0 0;font-size:12px;min-height:17px;color:var(--muted)}
+.msg.bad{color:#ff9a8a}
+.msg.ok{color:var(--mint)}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
+.btn{height:33px;padding:0 12px;border:1px solid #363c41;background:#15181b;font-size:13px}
+.btn.primary{color:#0b2119;background:var(--mint);border:0;font-weight:600;padding-inline:15px}
+.btn.primary:hover{background:#7beec2}
+.btn:disabled{opacity:.4}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(max-width:520px){.scandbm{display:none}}
+</style>
+</head>
+<body>
+<p id="meta">正在读取 wifi.cfg…</p>
+<div class="form">
+  <label for="ssid">SSID</label>
+  <input id="ssid" type="text" maxlength="32" placeholder="1..32 字节" autocomplete="off" spellcheck="false">
+  <label class="top">附近 WiFi</label>
+  <div class="fld">
+    <div class="scanbar">
+      <button id="scanBtn" type="button" class="scanbtn"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M14 8.5a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM12.5 13l5 5"/></svg><span id="scanTxt">搜索附近 WiFi</span></button>
+      <span id="scanStat" class="scanstat"></span>
+    </div>
+    <div id="scanList" class="scanlist" hidden></div>
+    <p id="scanHint" class="scanhint" hidden></p>
+  </div>
+  <label for="pwd">密码</label>
+  <input id="pwd" type="password" maxlength="64" placeholder="8..63 字符或 64 位十六进制；开放网络留空" autocomplete="off">
+  <label for="km">加密方式</label>
+  <select id="km">
+    <option value="WPA-PSK">WPA/WPA2-PSK</option>
+    <option value="SAE">WPA3-SAE</option>
+    <option value="WPA-PSK SAE">WPA2/WPA3 混合</option>
+    <option value="NONE">开放网络 (NONE)</option>
+  </select>
+  <label for="hidden">隐藏 SSID</label>
+  <input id="hidden" type="checkbox">
+</div>
+<p id="msg" class="msg"></p>
+<div class="actions">
+  <button id="saveBtn" type="button" class="btn">保存</button>
+  <button id="saveReloadBtn" type="button" class="btn primary">保存并重载</button>
+</div>
+<script>
+(function(){
+  'use strict'
+  var $=function(id){return document.getElementById(id)}
+  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg')
+  var scanBtn=$('scanBtn'),scanTxt=$('scanTxt'),scanStat=$('scanStat'),scanList=$('scanList'),scanHint=$('scanHint')
+  var saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')
+  var scanning=null,loaded=false
+  var keyNames={'NONE':'开放网络','WPA-PSK':'WPA/WPA2-PSK','SAE':'WPA3-SAE','WPA-PSK SAE':'WPA2/WPA3 混合'}
+  function setMsg(text,cls){msg.textContent=text||'';msg.className='msg'+(cls?' '+cls:'')}
+  function notify(data){
+    try{if(window.parent&&window.parent!==window){var d={r1869y:'plugin-ui'};for(var k in data)d[k]=data[k];window.parent.postMessage(d,'*')}}catch(e){}
+  }
+  function parseCfg(txt){
+    var o={}
+    String(txt||'').split(/\r?\n/).forEach(function(line){
+      line=line.trim()
+      if(!line||line[0]=='#'||line[0]==';')return
+      var i=line.indexOf('=')
+      if(i<0)return
+      var k=line.slice(0,i).trim().toLowerCase(),v=line.slice(i+1).trim()
+      if(v.length>=2&&v[0]=='"'&&v[v.length-1]=='"')v=v.slice(1,-1)
+      o[k]=v
+    })
+    return o
+  }
+  function readJson(resp){
+    return resp.text().then(function(raw){
+      var j;try{j=JSON.parse(raw)}catch(e){throw Error('设备返回异常响应')}
+      if(!resp.ok||!j.ok)throw Error(j.error||'请求失败')
+      return j
+    })
+  }
+  async function loadConfig(){
+    try{
+      var resp=await fetch('/api/config?id=wifi',{cache:'no-store'})
+      var j=await readJson(resp)
+      var c=parseCfg(j.content)
+      ssid.value=c.ssid||''
+      pwd.value=c.password||c.psk||''
+      var k=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\s+/).sort().join(' ')
+      km.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(k)?k:(pwd.value?'WPA-PSK':'NONE')
+      hidden.checked=['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())
+      meta.textContent=(j.file||'wifi.cfg')+' · '+(j.size!=null?j.size:(j.content||'').length)+' 字节 · '+(j.path||'')
+      loaded=true
+    }catch(e){
+      meta.textContent='读取配置失败：'+(e&&e.message?e.message:e)
+      setMsg('无法读取 wifi.cfg，请确认面板与 plugin-mgr 正常','bad')
+    }
+  }
+  function validate(){
+    var s=ssid.value.trim()
+    if(!s)return '请填写 SSID'
+    if(new TextEncoder().encode(s).length>32)return 'SSID 不能超过 32 字节'
+    if(km.value!='NONE'){
+      var k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)
+      if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'
+    }
+    return ''
+  }
+  function buildCfg(){
+    var lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]
+    if(km.value!='NONE')lines.push('password='+pwd.value)
+    lines.push('key_mgmt='+km.value,'hidden='+(hidden.checked?'1':'0'))
+    return lines.join('\n')+'\n'
+  }
+  async function save(reload){
+    if(!loaded)return setMsg('配置尚未读取完成','bad')
+    var err=validate()
+    if(err){setMsg(err,'bad');notify({message:err,bad:true});return}
+    saveBtn.disabled=saveReloadBtn.disabled=true
+    setMsg(reload?'正在保存并重载…':'正在保存…','')
+    try{
+      var resp=await fetch('/api/config?id=wifi',{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:buildCfg()})
+      var j=await readJson(resp)
+      if(reload){
+        setMsg('已保存，正在重载 wifi…','')
+        var aresp=await fetch('/api/action',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'reload',id:'wifi'})})
+        await readJson(aresp)
+        setMsg('已保存并重载 wifi，配置已生效','ok')
+        notify({saved:true,message:'已保存并重载 wifi'})
+      }else{
+        setMsg('已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，点击“重载”或“保存并重载”后生效','ok')
+        notify({saved:true,message:'已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，重载后生效'})
+      }
+    }catch(e){
+      var m=e&&e.message?e.message:'保存失败'
+      setMsg(m,'bad');notify({message:m,bad:true})
+    }finally{
+      saveBtn.disabled=saveReloadBtn.disabled=false
+    }
+  }
+  function stopScan(){
+    if(scanning){scanning.dead=true;clearTimeout(scanning.timer);scanning=null}
+  }
+  function setScanning(on){
+    scanBtn.disabled=on;scanBtn.classList.toggle('busy',on)
+    scanTxt.textContent=on?'正在搜索…':'重新搜索'
+  }
+  function secInfo(n){
+    if(n.key_mgmt)return {label:keyNames[n.key_mgmt]||n.key_mgmt,cls:n.security||'psk',ok:true}
+    return {label:n.security=='enterprise'?'企业认证':n.security=='wep'?'WEP':n.security=='owe'?'OWE':'不支持',cls:'unsupported',ok:false}
+  }
+  function bars(dbm){return dbm>=-55?4:dbm>=-67?3:dbm>=-78?2:1}
+  function syncSel(){
+    var v=ssid.value.trim()
+    Array.prototype.forEach.call(scanList.children,function(r){r.classList.toggle('active',r.dataset.ssid===v)})
+  }
+  function pick(n,info){
+    if(!info.ok){notify({message:'该网络需要 '+info.label+'，当前仅支持 WPA/WPA2-PSK、WPA3-SAE 与开放网络',bad:true});return}
+    var same=ssid.value.trim()===n.ssid
+    if(!same){ssid.value=n.ssid;pwd.value=''}
+    km.value=n.key_mgmt;hidden.checked=false
+    if(km.value=='NONE')pwd.value=''
+    syncSel()
+    if(km.value!='NONE'&&!pwd.value&&(!navigator.userActivation||navigator.userActivation.isActive))pwd.focus()
+  }
+  function render(nets){
+    scanList.replaceChildren()
+    if(!nets.length){
+      scanStat.textContent='未发现网络';scanStat.className='scanstat bad'
+      scanHint.textContent='未搜索到 WiFi 网络。请靠近路由器后重试，或手动输入隐藏 SSID 并勾选“隐藏 SSID”。'
+      scanHint.hidden=false;scanList.hidden=true
+      return
+    }
+    scanStat.textContent='找到 '+nets.length+' 个网络';scanStat.className='scanstat ok'
+    nets.forEach(function(n){
+      var info=secInfo(n)
+      var row=document.createElement('button')
+      row.type='button';row.className='scanrow'+(info.ok?'':' unsupported');row.dataset.ssid=n.ssid
+      row.onclick=function(){pick(n,info)}
+      var sig=document.createElement('span');sig.className='sig s'+bars(n.signal)
+      for(var i=0;i<4;i++)sig.appendChild(document.createElement('i'))
+      row.appendChild(sig)
+      var nm=document.createElement('span');nm.className='scanname';nm.textContent=n.ssid;nm.title=n.ssid;row.appendChild(nm)
+      var tag=document.createElement('span');tag.className='sectag '+info.cls;tag.textContent=info.label;row.appendChild(tag)
+      var dbm=document.createElement('span');dbm.className='scandbm';dbm.textContent=n.signal+' dBm';dbm.title='信号 '+n.signal+' dBm · '+n.freq+' MHz';row.appendChild(dbm)
+      scanList.appendChild(row)
+    })
+    scanHint.textContent='点击网络自动填入 SSID 与加密方式；隐藏网络请手动输入 SSID 并勾选“隐藏 SSID”。'
+    scanHint.hidden=false;scanList.hidden=false;syncSel()
+  }
+  async function scan(){
+    stopScan()
+    var st={dead:false,timer:0};scanning=st
+    setScanning(true);scanStat.textContent='正在搜索附近 WiFi…';scanStat.className='scanstat'
+    scanList.replaceChildren();scanList.hidden=true;scanHint.hidden=true
+    function fail(e){if(st.dead)return;setScanning(false);scanStat.textContent=e&&e.message?e.message:'搜索失败';scanStat.className='scanstat bad'}
+    try{
+      await readJson(await fetch('/api/plugin/wifi/api/scan?action=start',{cache:'no-store'}))
+      if(st.dead)return
+      var deadline=Date.now()+12000
+      async function poll(){
+        if(st.dead)return
+        try{
+          var r=await readJson(await fetch('/api/plugin/wifi/api/scan?action=results',{cache:'no-store'}))
+          if(st.dead)return
+          var nets=(r.results||[]).slice().sort(function(a,b){return b.signal-a.signal})
+          if(nets.length||Date.now()>=deadline){setScanning(false);render(nets);return}
+          st.timer=setTimeout(poll,450)
+        }catch(e){fail(e)}
+      }
+      st.timer=setTimeout(poll,500)
+    }catch(e){fail(e)}
+  }
+  ssid.addEventListener('input',syncSel)
+  scanBtn.onclick=scan
+  saveBtn.onclick=function(){save(false)}
+  saveReloadBtn.onclick=function(){save(true)}
+  loadConfig()
+})()
+</script>
+</body>
+</html>

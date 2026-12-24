@@ -225,6 +225,8 @@ dialog.config{width:min(640px,94%)}
 .cfgform label{background:none;border:0;padding:0;height:auto;color:var(--muted);font-size:13px}
 .cfgform input[type=text],.cfgform input[type=password],.cfgform select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#101215;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}
 .cfgform input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
+dialog.config.pluginui-dialog{width:min(700px,96%)}
+.pluginui{display:block;width:100%;height:min(66vh,500px);min-height:360px;border:1px solid var(--line);border-radius:5px;background:#101214}
 dialog textarea{width:100%;min-height:220px;resize:vertical;background:#101214;border:1px solid var(--line);border-radius:4px;padding:10px;color:#e6ecef;font:12px/1.55 var(--mono);outline:none}
 #toast{position:fixed;bottom:30px;left:50%;translate:-50% 0;max-width:92%;background:#23282e;border:1px solid #42484e;border-radius:5px;box-shadow:0 6px 32px #0005;padding:11px 18px;overflow-wrap:anywhere}
 [hidden]{display:none!important}
@@ -493,12 +495,12 @@ dialog{padding:15px}
   var pluginFiles = {
     web: ["run.sh","webd"],
     ssh: ["dropbear","dropbear_ed25519_host_key","run.sh"],
-    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","run.sh","wifi-manage","wpa_supplicant"],
+    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","run.sh","ui.html","wifi-manage","wpa_supplicant"],
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginSizes = {web:46673, ssh:240653, wifi:456223, adb:51647, demo:2048}
-  var pluginFileSize = {web:{webd:84452,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"wifi-manage":52048,wpa_supplicant:528808,"run.sh":130,"default.cfg":124}, adb:{adbd:30700,"run.sh":89,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginSizes = {web:47152, ssh:240653, wifi:467320, adb:51647, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"ui.html":14062,"wifi-manage":63672,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":89,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -523,14 +525,26 @@ dialog{padding:15px}
   var configs = {
     wifi: "# R1869Y wifi configuration (editable in the Web console)\n# ssid=MyWiFi\n# password=MyPassword\n# key_mgmt=WPA-PSK\n# hidden=0\n"
   }
+  var wifiScanAt = 0, wifiScanResults = [
+    {ssid:"Luminous Smart", bssid:"a4:a9:30:80:75:96", freq:2412, signal:-52, security:"psk", key_mgmt:"WPA-PSK"},
+    {ssid:"Luminous Temporary", bssid:"64:09:80:72:31:28", freq:2472, signal:-59, security:"psk", key_mgmt:"WPA-PSK"},
+    {ssid:"Luminous-Guest", bssid:"64:09:80:72:31:29", freq:2472, signal:-66, security:"open", key_mgmt:"NONE"},
+    {ssid:"Luminous-WiFi6", bssid:"a4:a9:30:80:75:97", freq:5180, signal:-71, security:"mixed", key_mgmt:"WPA-PSK SAE"},
+    {ssid:"CU_h6X7", bssid:"9e:b2:e8:25:b8:d0", freq:2462, signal:-81, security:"psk", key_mgmt:"WPA-PSK"},
+    {ssid:"Office-8021X", bssid:"9e:b2:e8:25:b8:d1", freq:2437, signal:-84, security:"enterprise", key_mgmt:""}
+  ]
+  var WIFI_UI_HTML = "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<script>window.fetch=parent.fetch.bind(parent);<\/script>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>WiFi 设置<\/title>\n<style>\n:root{color-scheme:dark;--bg:#101214;--line:#2b3034;--muted:#97a1a9;--mint:#5be5b0;--mono:Consolas,monospace}\n*{box-sizing:border-box}\nhtml,body{margin:0;background:var(--bg);color:#d5dadf;font:13px/1.5 \"Segoe UI\",\"Microsoft YaHei\",sans-serif;font-variant-numeric:tabular-nums}\nbody{padding:10px 14px 8px;overflow:auto}\nbutton,input,select{color:inherit;font:inherit;border:0;background:none;padding:0}\nbutton,select{cursor:pointer}\nbutton{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:4px;transition:background .15s,color .15s,transform .15s}\nbutton:hover{background:#ffffff09}\nbutton:active{transform:scale(.97)}\nbutton:disabled{pointer-events:none;opacity:.45}\n:focus-visible{outline:2px solid var(--mint);outline-offset:2px}\n.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}\n#meta{font-size:12px;color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}\n.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:center}\n.form label{color:var(--muted);font-size:13px}\n.form .top{align-self:start;padding-top:9px}\ninput[type=text],input[type=password],select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#0d0f11;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}\ninput[type=text]:focus,input[type=password]:focus,select:focus{border-color:var(--mint)}\ninput[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}\n.fld{min-width:0}\n.scanbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n.scanbtn{height:34px;padding:0 12px;border:1px solid #363c41;background:#0d0f11;color:#e6ecef;font-size:13px;white-space:nowrap}\n.scanbtn:hover{border-color:var(--mint);color:var(--mint);background:#0d0f11}\n.scanbtn.busy .icon{animation:spin .9s linear infinite}\n.scanstat{font-size:12px;color:var(--muted)}\n.scanstat.ok{color:var(--mint)}\n.scanstat.bad{color:#ff9a8a}\n.scanlist{margin-top:7px;max-height:148px;overflow:auto;border:1px solid var(--line);border-radius:5px;background:#0d0f11;padding:4px}\n.scanrow{width:100%;height:35px;padding:0 8px;gap:9px;justify-content:flex-start;text-align:left;font-size:13px;color:#dfe6ea}\n.scanrow:hover,.scanrow:focus-visible{background:#1b2125;color:#fff}\n.scanrow.active{background:#163128;color:var(--mint)}\n.scanrow.unsupported,.scanrow.unsupported:hover{color:#7f8a91;background:none;cursor:not-allowed}\n.sig{display:flex;align-items:flex-end;gap:2px;width:18px;height:14px;flex:none}\n.sig i{display:block;width:3px;border-radius:1px;background:#3b444a}\n.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:7px}.sig i:nth-child(3){height:10px}.sig i:nth-child(4){height:14px}\n.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2),.sig.s3 i:nth-child(-n+3),.sig.s4 i{background:var(--mint)}\n.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2){background:#f0a85b}\n.scanname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.sectag{font-size:11px;line-height:18px;padding:0 6px;border-radius:3px;background:#1d2428;color:#9fb0b9;white-space:nowrap;flex:none}\n.sectag.psk{color:#7fd7e8;background:#182a30}\n.sectag.sae,.sectag.mixed{color:#c9b8ff;background:#282243}\n.sectag.open{color:var(--mint);background:#163128}\n.sectag.unsupported{color:#ff9a8a;background:#321e1c}\n.scandbm{font:11px var(--mono);color:var(--muted);white-space:nowrap;flex:none}\n.scanhint{margin:5px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}\n.msg{margin:7px 0 0;font-size:12px;min-height:17px;color:var(--muted)}\n.msg.bad{color:#ff9a8a}\n.msg.ok{color:var(--mint)}\n.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}\n.btn{height:33px;padding:0 12px;border:1px solid #363c41;background:#15181b;font-size:13px}\n.btn.primary{color:#0b2119;background:var(--mint);border:0;font-weight:600;padding-inline:15px}\n.btn.primary:hover{background:#7beec2}\n.btn:disabled{opacity:.4}\n@keyframes spin{to{transform:rotate(1turn)}}\n@media(max-width:520px){.scandbm{display:none}}\n<\/style>\n<\/head>\n<body>\n<p id=\"meta\">正在读取 wifi.cfg…<\/p>\n<div class=\"form\">\n  <label for=\"ssid\">SSID<\/label>\n  <input id=\"ssid\" type=\"text\" maxlength=\"32\" placeholder=\"1..32 字节\" autocomplete=\"off\" spellcheck=\"false\">\n  <label class=\"top\">附近 WiFi<\/label>\n  <div class=\"fld\">\n    <div class=\"scanbar\">\n      <button id=\"scanBtn\" type=\"button\" class=\"scanbtn\"><svg class=\"icon\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M14 8.5a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM12.5 13l5 5\"/><\/svg><span id=\"scanTxt\">搜索附近 WiFi<\/span><\/button>\n      <span id=\"scanStat\" class=\"scanstat\"><\/span>\n    <\/div>\n    <div id=\"scanList\" class=\"scanlist\" hidden><\/div>\n    <p id=\"scanHint\" class=\"scanhint\" hidden><\/p>\n  <\/div>\n  <label for=\"pwd\">密码<\/label>\n  <input id=\"pwd\" type=\"password\" maxlength=\"64\" placeholder=\"8..63 字符或 64 位十六进制；开放网络留空\" autocomplete=\"off\">\n  <label for=\"km\">加密方式<\/label>\n  <select id=\"km\">\n    <option value=\"WPA-PSK\">WPA/WPA2-PSK<\/option>\n    <option value=\"SAE\">WPA3-SAE<\/option>\n    <option value=\"WPA-PSK SAE\">WPA2/WPA3 混合<\/option>\n    <option value=\"NONE\">开放网络 (NONE)<\/option>\n  <\/select>\n  <label for=\"hidden\">隐藏 SSID<\/label>\n  <input id=\"hidden\" type=\"checkbox\">\n<\/div>\n<p id=\"msg\" class=\"msg\"><\/p>\n<div class=\"actions\">\n  <button id=\"saveBtn\" type=\"button\" class=\"btn\">保存<\/button>\n  <button id=\"saveReloadBtn\" type=\"button\" class=\"btn primary\">保存并重载<\/button>\n<\/div>\n<script>\n(function(){\n  'use strict'\n  var $=function(id){return document.getElementById(id)}\n  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg')\n  var scanBtn=$('scanBtn'),scanTxt=$('scanTxt'),scanStat=$('scanStat'),scanList=$('scanList'),scanHint=$('scanHint')\n  var saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')\n  var scanning=null,loaded=false\n  var keyNames={'NONE':'开放网络','WPA-PSK':'WPA/WPA2-PSK','SAE':'WPA3-SAE','WPA-PSK SAE':'WPA2/WPA3 混合'}\n  function setMsg(text,cls){msg.textContent=text||'';msg.className='msg'+(cls?' '+cls:'')}\n  function notify(data){\n    try{if(window.parent&&window.parent!==window){var d={r1869y:'plugin-ui'};for(var k in data)d[k]=data[k];window.parent.postMessage(d,'*')}}catch(e){}\n  }\n  function parseCfg(txt){\n    var o={}\n    String(txt||'').split(/\\r?\\n/).forEach(function(line){\n      line=line.trim()\n      if(!line||line[0]=='#'||line[0]==';')return\n      var i=line.indexOf('=')\n      if(i<0)return\n      var k=line.slice(0,i).trim().toLowerCase(),v=line.slice(i+1).trim()\n      if(v.length>=2&&v[0]=='\"'&&v[v.length-1]=='\"')v=v.slice(1,-1)\n      o[k]=v\n    })\n    return o\n  }\n  function readJson(resp){\n    return resp.text().then(function(raw){\n      var j;try{j=JSON.parse(raw)}catch(e){throw Error('设备返回异常响应')}\n      if(!resp.ok||!j.ok)throw Error(j.error||'请求失败')\n      return j\n    })\n  }\n  async function loadConfig(){\n    try{\n      var resp=await fetch('/api/config?id=wifi',{cache:'no-store'})\n      var j=await readJson(resp)\n      var c=parseCfg(j.content)\n      ssid.value=c.ssid||''\n      pwd.value=c.password||c.psk||''\n      var k=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\\s+/).sort().join(' ')\n      km.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(k)?k:(pwd.value?'WPA-PSK':'NONE')\n      hidden.checked=['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())\n      meta.textContent=(j.file||'wifi.cfg')+' · '+(j.size!=null?j.size:(j.content||'').length)+' 字节 · '+(j.path||'')\n      loaded=true\n    }catch(e){\n      meta.textContent='读取配置失败：'+(e&&e.message?e.message:e)\n      setMsg('无法读取 wifi.cfg，请确认面板与 plugin-mgr 正常','bad')\n    }\n  }\n  function validate(){\n    var s=ssid.value.trim()\n    if(!s)return '请填写 SSID'\n    if(new TextEncoder().encode(s).length>32)return 'SSID 不能超过 32 字节'\n    if(km.value!='NONE'){\n      var k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)\n      if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'\n    }\n    return ''\n  }\n  function buildCfg(){\n    var lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]\n    if(km.value!='NONE')lines.push('password='+pwd.value)\n    lines.push('key_mgmt='+km.value,'hidden='+(hidden.checked?'1':'0'))\n    return lines.join('\\n')+'\\n'\n  }\n  async function save(reload){\n    if(!loaded)return setMsg('配置尚未读取完成','bad')\n    var err=validate()\n    if(err){setMsg(err,'bad');notify({message:err,bad:true});return}\n    saveBtn.disabled=saveReloadBtn.disabled=true\n    setMsg(reload?'正在保存并重载…':'正在保存…','')\n    try{\n      var resp=await fetch('/api/config?id=wifi',{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:buildCfg()})\n      var j=await readJson(resp)\n      if(reload){\n        setMsg('已保存，正在重载 wifi…','')\n        var aresp=await fetch('/api/action',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'reload',id:'wifi'})})\n        await readJson(aresp)\n        setMsg('已保存并重载 wifi，配置已生效','ok')\n        notify({saved:true,message:'已保存并重载 wifi'})\n      }else{\n        setMsg('已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，点击“重载”或“保存并重载”后生效','ok')\n        notify({saved:true,message:'已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，重载后生效'})\n      }\n    }catch(e){\n      var m=e&&e.message?e.message:'保存失败'\n      setMsg(m,'bad');notify({message:m,bad:true})\n    }finally{\n      saveBtn.disabled=saveReloadBtn.disabled=false\n    }\n  }\n  function stopScan(){\n    if(scanning){scanning.dead=true;clearTimeout(scanning.timer);scanning=null}\n  }\n  function setScanning(on){\n    scanBtn.disabled=on;scanBtn.classList.toggle('busy',on)\n    scanTxt.textContent=on?'正在搜索…':'重新搜索'\n  }\n  function secInfo(n){\n    if(n.key_mgmt)return {label:keyNames[n.key_mgmt]||n.key_mgmt,cls:n.security||'psk',ok:true}\n    return {label:n.security=='enterprise'?'企业认证':n.security=='wep'?'WEP':n.security=='owe'?'OWE':'不支持',cls:'unsupported',ok:false}\n  }\n  function bars(dbm){return dbm>=-55?4:dbm>=-67?3:dbm>=-78?2:1}\n  function syncSel(){\n    var v=ssid.value.trim()\n    Array.prototype.forEach.call(scanList.children,function(r){r.classList.toggle('active',r.dataset.ssid===v)})\n  }\n  function pick(n,info){\n    if(!info.ok){notify({message:'该网络需要 '+info.label+'，当前仅支持 WPA/WPA2-PSK、WPA3-SAE 与开放网络',bad:true});return}\n    var same=ssid.value.trim()===n.ssid\n    if(!same){ssid.value=n.ssid;pwd.value=''}\n    km.value=n.key_mgmt;hidden.checked=false\n    if(km.value=='NONE')pwd.value=''\n    syncSel()\n    if(km.value!='NONE'&&!pwd.value&&(!navigator.userActivation||navigator.userActivation.isActive))pwd.focus()\n  }\n  function render(nets){\n    scanList.replaceChildren()\n    if(!nets.length){\n      scanStat.textContent='未发现网络';scanStat.className='scanstat bad'\n      scanHint.textContent='未搜索到 WiFi 网络。请靠近路由器后重试，或手动输入隐藏 SSID 并勾选“隐藏 SSID”。'\n      scanHint.hidden=false;scanList.hidden=true\n      return\n    }\n    scanStat.textContent='找到 '+nets.length+' 个网络';scanStat.className='scanstat ok'\n    nets.forEach(function(n){\n      var info=secInfo(n)\n      var row=document.createElement('button')\n      row.type='button';row.className='scanrow'+(info.ok?'':' unsupported');row.dataset.ssid=n.ssid\n      row.onclick=function(){pick(n,info)}\n      var sig=document.createElement('span');sig.className='sig s'+bars(n.signal)\n      for(var i=0;i<4;i++)sig.appendChild(document.createElement('i'))\n      row.appendChild(sig)\n      var nm=document.createElement('span');nm.className='scanname';nm.textContent=n.ssid;nm.title=n.ssid;row.appendChild(nm)\n      var tag=document.createElement('span');tag.className='sectag '+info.cls;tag.textContent=info.label;row.appendChild(tag)\n      var dbm=document.createElement('span');dbm.className='scandbm';dbm.textContent=n.signal+' dBm';dbm.title='信号 '+n.signal+' dBm · '+n.freq+' MHz';row.appendChild(dbm)\n      scanList.appendChild(row)\n    })\n    scanHint.textContent='点击网络自动填入 SSID 与加密方式；隐藏网络请手动输入 SSID 并勾选“隐藏 SSID”。'\n    scanHint.hidden=false;scanList.hidden=false;syncSel()\n  }\n  async function scan(){\n    stopScan()\n    var st={dead:false,timer:0};scanning=st\n    setScanning(true);scanStat.textContent='正在搜索附近 WiFi…';scanStat.className='scanstat'\n    scanList.replaceChildren();scanList.hidden=true;scanHint.hidden=true\n    function fail(e){if(st.dead)return;setScanning(false);scanStat.textContent=e&&e.message?e.message:'搜索失败';scanStat.className='scanstat bad'}\n    try{\n      await readJson(await fetch('/api/plugin/wifi/api/scan?action=start',{cache:'no-store'}))\n      if(st.dead)return\n      var deadline=Date.now()+12000\n      async function poll(){\n        if(st.dead)return\n        try{\n          var r=await readJson(await fetch('/api/plugin/wifi/api/scan?action=results',{cache:'no-store'}))\n          if(st.dead)return\n          var nets=(r.results||[]).slice().sort(function(a,b){return b.signal-a.signal})\n          if(nets.length||Date.now()>=deadline){setScanning(false);render(nets);return}\n          st.timer=setTimeout(poll,450)\n        }catch(e){fail(e)}\n      }\n      st.timer=setTimeout(poll,500)\n    }catch(e){fail(e)}\n  }\n  ssid.addEventListener('input',syncSel)\n  scanBtn.onclick=scan\n  saveBtn.onclick=function(){save(false)}\n  saveReloadBtn.onclick=function(){save(true)}\n  loadConfig()\n})()\n<\/script>\n<\/body>\n<\/html>\n"
+  function rawReply(text, type) {
+    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(text); } });
+  }
   var fsDirs = {"": true, cache: true, etc_rw: true, "etc_rw/psnv": true, plugins: true, srv: true, "srv/web": true, var: true}
   var fsMtime = 1766538000
   var fsFiles = {
     "srv/plugin-mgr.state": {text: "web=1\nssh=1\nwifi=1\nadb=1\n"},
     "plugins/adb.xil": {size: 51647, binary: true},
     "plugins/ssh.xil": {size: 240653, binary: true},
-    "plugins/web.xil": {size: 46673, binary: true},
-    "plugins/wifi.xil": {size: 456223, binary: true},
+    "plugins/web.xil": {size: 47152, binary: true},
+    "plugins/wifi.xil": {size: 467320, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
     "srv/web/index.html": {text: "<!doctype html>\n<!-- R1869Y 插件控制台页面（离线预览占位） -->\n"},
@@ -657,6 +671,16 @@ dialog{padding:15px}
       ]
     });
     if (u.indexOf("/api/list") === 0) return reply({ ok: true, plugins: plugins });
+    if (u.indexOf("/api/plugin/wifi/ui.html") === 0) return rawReply(WIFI_UI_HTML, "text/html");
+    if (u.indexOf("/api/plugin/wifi/api/scan") === 0) {
+      var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
+      if (sa === "start") { wifiScanAt = Date.now(); return reply({ ok: true }); }
+      if (sa === "results") {
+        if (!wifiScanAt || Date.now() - wifiScanAt < 900) return reply({ ok: true, results: [] });
+        return reply({ ok: true, results: wifiScanResults });
+      }
+      return reply({ ok: false, error: "invalid scan action" });
+    }
     if (u.indexOf("/api/config") === 0) {
       var cid = new URLSearchParams(u.split("?")[1] || "").get("id");
       var cp = find(cid);
@@ -1151,7 +1175,7 @@ function makeRow(p,row){
   toggle.ariaLabel='启用 '+id
   let op=add(add(row,'td'),'div',null,'flex op')
   // Keep optional actions on the left. The common controls align from the right.
-  row.settings=mark(btn(op,'',()=>configPanel(id)),'settings','设置',id,'插件设置')
+  row.settings=mark(btn(op,'',()=>openSettings(id)),'settings','设置',id,'插件设置')
   row.run=btn(op,'',()=>ask(row.plugin,row.plugin.pid>0?'stop':'start'))
   mark(btn(op,'',()=>log(id)),'log','日志',id,'查看运行日志')
   row.reload=mark(btn(op,'',()=>ask(row.plugin,'reload'),'reload'),'reload','重载',id,'重载插件，读取磁盘上的插件包和配置后重启')
@@ -1193,7 +1217,7 @@ function render(data){
       toggle.firstChild.setAttribute('aria-checked',p.enabled)
       let cmd=p.pid>0?'stop':'start',run=row.run
       run.disabled=row.reload.disabled=!p.enabled||(p.pid<=0&&!p.loaded)
-      row.settings.hidden=!(p.cfg_disk&&p.source=='local'&&p.packaged)
+      row.settings.hidden=!canSettings(p)
       if(run.className!=cmd){
         run.className=cmd
         mark(run,cmd,labels[cmd],p.id)
@@ -1266,7 +1290,7 @@ $('help').onclick=()=>{
     '启用时解包并解压 .xil、把 .cfg 快照到内存；之后改磁盘上的 .xil/.cfg 不影响正在运行的版本，网页显示“磁盘有更新”。',
     '更新后点击“重载”/“重载到最新版”读取磁盘最新 .xil/.cfg 并重启；5 秒试用或健康检查失败自动回滚。停止仅本次生效；禁用后重新启用会加载最新版。',
     '.xil 是 R1869Y 专用插件包（XIL1869Y + system=R1869Y；支持 raw DEFLATE 压缩，启用时内存解压），其他项目的 .xil 会被拒绝；最大 2 MiB。清单 cfg=1 表示需要 .cfg，缺失时启用自动生成默认配置；插件 ID 和包名统一使用小写。',
-    'cfg=1 的插件在详情页显示“插件设置”按钮：可在 Web 中编辑配置（wifi 提供 SSID/密码/加密方式/隐藏 SSID 表单），保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
+    '插件设置：插件包内带 ui.html 的插件由面板动态显示“插件设置”并加载插件自带的设置界面（界面与扫描等逻辑都在插件里，面板只做通用代理）；其他 cfg=1 插件显示文本配置编辑器。保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
     '插件包解包/暂存仍在内存 /tmp/plugins/<id>（重启清空）；插件临时/缓存目录为 /mnt/userdata/cache/<id>（环境变量 TMPDIR / PLUGIN_CACHE / PLUGIN_TMPDIR），每个插件缓存配额 128 KiB，超限由 plugin-mgr 清理最旧文件；运行内存按插件自身设计使用。',
     '文件管理页可浏览设备本地 /mnt/userdata，支持上传、下载、新建文件夹、重命名、删除与编辑文本文件。单文件上传上限为 2 MiB，文本编辑上限为 64 KiB。第一条显示整分区的空间使用率，块数按每块 32 KiB 计算。第二条显示当前目录各项的大小占比。悬停可查看名称、大小和百分比，点击目录色带可进入目录。点击计算器可统计文件夹大小。',
     '/tmp/run/plugin-mgr.sock · plugin-mgr ctl list|status|start|stop|restart|reload|enable|disable|scan|install [FILE.xil]|uninstall|log'
@@ -1334,26 +1358,46 @@ function showPlugin(id){
   if(p.has_update)add(content,'p','磁盘上的 .xil/.cfg 已变化；当前运行的是内存中已加载版本。点击“重载到最新版”后生效。','trial')
   if(id=='web')add(content,'p','重载/重启或停止 web 会断开当前连接。','trial')
   if(!local)add(content,'p','请在电脑上删除 U 盘根目录中的 .xil（及同名 .cfg）来卸载。')
-  if(p.cfg_disk&&local&&p.packaged)action('插件设置',()=>configPanel(id),'','settings')
+  if(canSettings(p))action('插件设置',()=>openSettings(id),'','settings')
   action('卸载',()=>ask(p,'uninstall'),'danger','trash').disabled=!local
   action('重启',()=>ask(p,'restart'),'','restart').disabled=!p.enabled||(!p.loaded&&p.pid<=0)
   action('重载到最新版',()=>ask(p,'reload'),'primary','reload').disabled=!p.enabled||(!p.loaded&&p.pid<=0)
   action('查看日志',()=>log(id),'','log')
 }
-function parseCfgText(txt){
-  let o={}
-  for(let line of String(txt||'').split(/\r?\n/)){
-    line=line.trim()
-    if(!line||line[0]=='#'||line[0]==';')continue
-    let i=line.indexOf('=')
-    if(i<0)continue
-    let k=line.slice(0,i).trim().toLowerCase(),v=line.slice(i+1).trim()
-    if(v.length>=2&&v[0]=='"'&&v[v.length-1]=='"')v=v.slice(1,-1)
-    o[k]=v
+const pluginUiFile=p=>!!(p&&p.files&&p.files.some(f=>f.path==='ui.html'))
+const canSettings=p=>!!(p&&p.source=='local'&&p.packaged&&(pluginUiFile(p)||p.cfg_disk))
+function openSettings(id){let p=find(id);if(p)(pluginUiFile(p)?pluginUiPanel(id):configPanel(id))}
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin&&e.origin!=='null')return
+  let d=e.data
+  if(!d||d.r1869y!=='plugin-ui')return
+  if(d.message)toast(d.message,!!d.bad)
+  if(d.saved){last='';poll('list')}
+  if(d.close)closePanel()
+})
+async function pluginUiPanel(id){
+  let p=find(id)
+  if(!p)return
+  popup(id+' · 插件设置','config pluginui-dialog')
+  add(content,'p','正在加载插件设置界面…','cfgmeta')
+  let html
+  try{
+    let resp=await fetch('/api/plugin/'+encodeURIComponent(id)+'/ui.html',{cache:'no-store'})
+    let raw=await resp.text()
+    if(!resp.ok){let j;try{j=JSON.parse(raw)}catch{}throw Error(j&&j.error?j.error:'HTTP '+resp.status)}
+    html=raw
+  }catch(e){
+    content.replaceChildren();add(content,'p','无法加载插件设置界面：'+(e&&e.name=='Error'?e.message:'请求失败')+'（请确认插件已启用并运行）','cfgmeta')
+    action('关闭',closePanel);return
   }
-  return o
+  content.replaceChildren()
+  let frame=document.createElement('iframe')
+  frame.className='pluginui';frame.title=id+' 插件设置'
+  frame.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-modals')
+  frame.srcdoc=html
+  content.append(frame)
+  action('关闭',closePanel)
 }
-const cfgField=(parent,label,el)=>{add(parent,'label',label);parent.append(el);return el}
 async function configPanel(id){
   let p=find(id)
   if(!p)return
@@ -1364,39 +1408,10 @@ async function configPanel(id){
   catch(e){ content.replaceChildren(); add(content,'p','读取配置失败：'+e.message); action('关闭',closePanel); return }
   content.replaceChildren(); $('actions').replaceChildren()
   add(content,'p',(j.file||id+'.cfg')+' · '+(j.size??(j.content||'').length)+' 字节 · '+(j.path||''),'cfgmeta')
-  let editor
-  if(id=='wifi'){
-    let c=parseCfgText(j.content),form=add(content,'div',null,'cfgform')
-    let ssid=cfgField(form,'SSID',Object.assign(document.createElement('input'),{type:'text',maxLength:32,value:c.ssid||'',placeholder:'1..32 字节'}))
-    let pwd=cfgField(form,'密码',Object.assign(document.createElement('input'),{type:'password',maxLength:64,value:c.password||c.psk||'',placeholder:'8..63 字符或 64 位十六进制；开放网络留空'}))
-    let sel=cfgField(form,'加密方式',Object.assign(document.createElement('select'),{}))
-    for(let [v,t] of [['WPA-PSK','WPA/WPA2-PSK'],['SAE','WPA3-SAE'],['WPA-PSK SAE','WPA2/WPA3 混合'],['NONE','开放网络 (NONE)']])sel.add(new Option(t,v))
-    let km=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\s+/).sort().join(' ')
-    sel.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(km)?km:(c.password||c.psk?'WPA-PSK':'NONE')
-    let hidden=cfgField(form,'隐藏 SSID',Object.assign(document.createElement('input'),{type:'checkbox',checked:['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())}))
-    editor={
-      get(){
-        let lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]
-        if(sel.value!='NONE')lines.push('password='+pwd.value)
-        lines.push('key_mgmt='+sel.value,'hidden='+(hidden.checked?'1':'0'))
-        return lines.join('\n')+'\n'
-      },
-      validate(){
-        let s=ssid.value.trim()
-        if(!s)return '请填写 SSID'
-        if(new TextEncoder().encode(s).length>32)return 'SSID 不能超过 32 字节'
-        if(sel.value!='NONE'){
-          let k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)
-          if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'
-        }
-        return ''
-      }
-    }
-  }else{
-    let ta=add(content,'textarea','')
-    ta.value=j.content||'';ta.spellcheck=false;ta.rows=12
-    editor={get:()=>ta.value,validate:()=>''}
-  }
+  let ta=add(content,'textarea','')
+  ta.value=j.content||'';ta.spellcheck=false;ta.rows=12
+  let editor={get:()=>ta.value,validate:()=>''}
+
   action('取消',closePanel)
   action('保存',()=>saveConfig(id,editor,false))
   action('保存并重载',()=>saveConfig(id,editor,true),'primary')

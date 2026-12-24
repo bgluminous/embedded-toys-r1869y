@@ -35,8 +35,9 @@ def put(plugin, rel, src, data=None):
 def sha(p):
     return hashlib.sha256(open(p, "rb").read()).hexdigest()
 
-def manifest(plugin, name, version, entry, files):
+def manifest(plugin, name, version, entry, files, extra=None):
     lines = ["name=%s" % name, "version=%s" % version, "entry=%s" % entry, "autostart=1"]
+    lines += list(extra or [])
     for rel in files:
         p = os.path.join(OUT, plugin, rel.replace("/", os.sep))
         lines.append("sha256=%s:%s" % (rel, sha(p)))
@@ -50,14 +51,15 @@ def manifest(plugin, name, version, entry, files):
 # ---------------- WIFI ----------------
 wifi_run = """#!/bin/sh
 D=$(dirname "$0")
-export WM_IMG=/mnt/userdata/usbdisk.img
-export WM_SAVED=/tmp/wifi.conf
 export WM_WPA="$D/wpa_supplicant"
+export WM_UI="$D/ui.html"
 export LD_LIBRARY_PATH="$D/LIB:/lib:/usr/lib"
 exec "$D/wifi-manage"
 """
 put("WIFI", "run.sh", None, wifi_run)
 put("WIFI", "wifi-manage", os.path.join(PRE, "wifi-manage-v3"))
+put("WIFI", "default.cfg", os.path.join(ROOT, "plugins", "WIFI", "default.cfg"))
+put("WIFI", "ui.html", os.path.join(ROOT, "plugins", "WIFI", "ui.html"))
 put("WIFI", "wpa_supplicant", os.path.join(V, "wpa_supplicant"))
 for rel, src in [
     ("LIB/libnl-3.so.200", "libnl-3.so.200.20.0"),
@@ -69,10 +71,10 @@ for rel, src in [
 ]:
     put("WIFI", rel, os.path.join(V, src))
 manifest("WIFI", "wifi", "1", "run.sh", [
-    "run.sh", "wifi-manage", "wpa_supplicant",
+    "run.sh", "default.cfg", "ui.html", "wifi-manage", "wpa_supplicant",
     "LIB/libnl-3.so.200", "LIB/libnl-genl-3.so.200", "LIB/libgcc_s.so.1",
     "LIB/libpthread.so.0", "LIB/librt.so.0", "LIB/libdl.so.0",
-])
+], extra=["cfg=1", "cfg_default=default.cfg"])
 
 # ---------------- SSH ----------------
 ssh_run = """#!/bin/sh

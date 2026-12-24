@@ -2,6 +2,7 @@
 
 > 当前主线：v10 已完成离线构建与 rootfs 刷写（自定义 `.xil` 插件包 + 本地 `.cfg` 与 Web 配置/重载 + 取消 U 盘 mass_storage + 插件目录 `/mnt/userdata/plugins` + cache 128 KiB 配额 + WiFi/ADB/SSH 可用 + Web 控制台重做（双环图/操作列设置/文件管理默认 plugins/整分区与目录占用条+高亮/文件夹算大小/闪存分区新列）+ mtd4 缩为 576K/18 块、64K 间隙并入 userdata（mtd5 3488K/109 块 @0x498000，分区连续占满 8MiB）并改 mtd0 分区表）；**路线 A（设备端自动进入恢复平台/改启动链）暂缓**，需要重启此方向时从这里继续。
 > 记录时间：2026-12-24
+> 2026-12-24 更新：面板改为通用插件设置界面机制——插件包根目录含 `ui.html` 即动态显示“插件设置”，面板只提供 `/api/plugin/<id>/...` → `/tmp/run/plugin-<id>.sock` 通用反向代理并由 iframe 加载插件自带界面；WiFi 设置表单与“搜索附近 WiFi 选 SSID”全部移入 `plugins/WIFI/ui.html`，`wifi-manage` 内置 HTTP/UNIX socket 服务（`/ui.html` + `/api/scan`），未配置时保留扫描用 `wpa_supplicant`；离线构建、插件包/预览、设备 RAM 实测与 userdata 热更新实机验证均通过（未刷 rootfs/分区表/整片）。
 > 清理说明（2026-12-24）：firmware/v6–v9、旧版 out/rollback/work、tools/flash/legacy、旧版报告及旧恢复平台候选（P0/P1）已移除，仅保留 v10、backup/ 与默认 P2；下文涉及的旧路径均为历史记录。
 
 ## 1. 路线 A：设备端自动加载恢复平台（改启动链）【暂缓】

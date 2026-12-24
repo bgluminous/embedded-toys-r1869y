@@ -1,13 +1,15 @@
-/* wifi-manage: USB WIFI.TXT config reader + WiFi STA supervisor for r1869y
+/* wifi-manage: local wifi.cfg reader + WiFi STA supervisor for r1869y
  *
- * Reads WIFI.TXT from the FAT filesystem image exposed on the USB mass-storage
- * LUN, validates it, persists valid configs to userdata and keeps
- * wpa_supplicant + udhcpc running on the STA interface.
+ * Reads the local plugin config ($PLUGIN_CFG), validates it, persists valid
+ * configs to userdata and keeps wpa_supplicant + udhcpc running on the STA
+ * interface.  wpa_supplicant is also kept running without a configured
+ * network (scan-only config) so the Web console can scan nearby SSIDs before
+ * the first connection.
  *
  * Modes:
  *   wifi-manage                 supervisor loop (default)
- *   wifi-manage --check <img>   parse WIFI.TXT in <img>, print result, exit 0/1
- *   wifi-manage --print-conf <img>  print generated wpa_supplicant.conf
+ *   wifi-manage --check <cfg>   parse <cfg>, print result, exit 0/1
+ *   wifi-manage --print-conf <cfg>  print generated wpa_supplicant.conf
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -15,6 +17,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -23,8 +26,10 @@
 #include <strings.h>
 #include <sys/ioctl.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -45,6 +50,8 @@ static const char *P_ROUTE = "/sbin/route";
 static const char *P_WPALOG = "/tmp/log/wpa.log";
 static const char *P_DHCLOG = "/tmp/log/udhcpc.log";
 static const char *P_RUN = "/tmp/run";
+static const char *P_UI = "/tmp/plugins/wifi/ui.html";
+static const char *P_UI_SOCK = "/tmp/run/plugin-wifi.sock";
 static long POLL_MS = 1500;
 static int P_WPA_ARGS_EXTRA = 0; /* reserved */
 
@@ -573,6 +580,7 @@ static void render_wpa_conf(FILE *f, const struct wifi_cfg *cfg)
     fprintf(f, "update_config=0\n");
     fprintf(f, "country=CN\n");
     fprintf(f, "ap_scan=1\n");
+    if (!cfg) return; /* scan-only config: no network block */
     fprintf(f, "\nnetwork={\n");
     fprintf(f, "    ssid=");
     put_escaped(f, cfg->ssid, (size_t)cfg->ssid_len);
@@ -593,6 +601,8 @@ static void render_wpa_conf(FILE *f, const struct wifi_cfg *cfg)
     fprintf(f, "}\n");
 }
 
+/* Usage: cfg == NULL renders the header-only config used while unconfigured
+ * (keeps wpa_supplicant alive so Web can scan nearby SSIDs). */
 static int render_wpa_conf_buf(const struct wifi_cfg *cfg, char *buf, size_t bufsz)
 {
     FILE *f = fmemopen(buf, bufsz - 1, "w");
@@ -603,6 +613,471 @@ static int render_wpa_conf_buf(const struct wifi_cfg *cfg, char *buf, size_t buf
     if (pos < 0) return -1;
     buf[pos] = 0;
     return (int)pos;
+}
+
+/* ------------------------------------------------------------------ */
+/* WiFi SSID scan + plugin settings UI (HTTP over UNIX socket)        */
+/* The panel only reverse-proxies /api/plugin/wifi/... to P_UI_SOCK;   */
+/* ui.html and the scan API live inside this plugin.                   */
+/* ------------------------------------------------------------------ */
+#define WIFI_CTRL_SOCK "/tmp/wifi/sock/wlan0-vxd"
+#define WIFI_SCAN_MAX  64
+
+struct wifi_ap {
+    char ssid[33];
+    char bssid[20];
+    int freq;
+    int signal;
+    char key_mgmt[16];
+    char security[16];
+};
+
+struct sbuf { char *p; size_t len, cap; int oom; };
+
+static void sb_need(struct sbuf *j, size_t extra)
+{
+    if (j->oom) return;
+    if (j->len + extra + 1 <= j->cap) return;
+    size_t nc = j->cap ? j->cap : 4096;
+    while (nc < j->len + extra + 1) nc *= 2;
+    char *np = realloc(j->p, nc);
+    if (!np) { j->oom = 1; return; }
+    j->p = np;
+    j->cap = nc;
+}
+
+static void sb_puts(struct sbuf *j, const char *s)
+{
+    size_t n = strlen(s);
+    sb_need(j, n);
+    if (j->oom) return;
+    memcpy(j->p + j->len, s, n);
+    j->len += n;
+    j->p[j->len] = 0;
+}
+
+static void sb_printf(struct sbuf *j, const char *fmt, ...)
+{
+    char tmp[512];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
+    va_end(ap);
+    if (n > 0) sb_puts(j, tmp);
+}
+
+static void sb_json_str(struct sbuf *j, const char *s)
+{
+    sb_puts(j, "\"");
+    for (const unsigned char *p = (const unsigned char *)s; p && *p; p++) {
+        unsigned char c = *p;
+        if (c == '"' || c == '\\') { char t[3] = {'\\', (char)c, 0}; sb_puts(j, t); }
+        else if (c == '\n') sb_puts(j, "\\n");
+        else if (c == '\r') sb_puts(j, "\\r");
+        else if (c == '\t') sb_puts(j, "\\t");
+        else if (c < 0x20 || c == 0x7f) sb_printf(j, "\\u%04x", c);
+        else { char t[2] = {(char)c, 0}; sb_puts(j, t); }
+    }
+    sb_puts(j, "\"");
+}
+
+static int ui_send_all(int fd, const void *buf, size_t len)
+{
+    const char *p = buf;
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = send(fd, p + off, len - off, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        off += (size_t)n;
+    }
+    return 0;
+}
+
+static void ui_http_reply(int fd, int code, const char *ctype, const char *body,
+                          size_t len, int head_only)
+{
+    const char *reason = "Error";
+    if (code == 200) reason = "OK";
+    else if (code == 204) reason = "No Content";
+    else if (code == 400) reason = "Bad Request";
+    else if (code == 404) reason = "Not Found";
+    else if (code == 405) reason = "Method Not Allowed";
+    else if (code == 500) reason = "Internal Server Error";
+    else if (code == 502) reason = "Bad Gateway";
+    else if (code == 503) reason = "Service Unavailable";
+    char hdr[512];
+    int n = snprintf(hdr, sizeof(hdr),
+                     "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\n"
+                     "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
+                     "Connection: close\r\n\r\n",
+                     code, reason, ctype, len);
+    if (n < 0 || (size_t)n >= sizeof(hdr)) return;
+    if (ui_send_all(fd, hdr, (size_t)n) != 0) return;
+    if (!head_only && len && ui_send_all(fd, body, len) != 0) return;
+}
+
+static void ui_json_reply(int fd, int code, const char *json, int head_only)
+{
+    ui_http_reply(fd, code, "application/json; charset=utf-8", json, strlen(json), head_only);
+}
+
+/* Talk to wpa_supplicant's UNIX datagram control socket (wpa_cli protocol). */
+static int wifi_ctrl_cmd(const char *cmd, char *out, size_t outsz)
+{
+    int fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+    if (fd < 0) return -1;
+    struct sockaddr_un local, dest;
+    memset(&local, 0, sizeof(local));
+    local.sun_family = AF_UNIX;
+    snprintf(local.sun_path, sizeof(local.sun_path), "/tmp/wifimanage_wpa_%d", (int)getpid());
+    unlink(local.sun_path);
+    if (bind(fd, (struct sockaddr *)&local, sizeof(local)) != 0) {
+        close(fd);
+        return -1;
+    }
+    memset(&dest, 0, sizeof(dest));
+    dest.sun_family = AF_UNIX;
+    snprintf(dest.sun_path, sizeof(dest.sun_path), "%s", WIFI_CTRL_SOCK);
+    struct timeval tv;
+    tv.tv_sec = 2;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof(tv));
+    int rc = -1;
+    if (connect(fd, (struct sockaddr *)&dest, sizeof(dest)) == 0) {
+        size_t clen = strlen(cmd);
+        if (send(fd, cmd, clen, 0) == (ssize_t)clen) {
+            ssize_t n = recv(fd, out, outsz - 1, 0);
+            if (n >= 0) {
+                out[n] = 0;
+                rc = 0;
+            }
+        }
+    }
+    close(fd);
+    unlink(local.sun_path);
+    return rc;
+}
+
+/* Map wpa_supplicant scan flags (e.g. "[WPA2-PSK+SAE-CCMP][ESS]") to the
+ * key_mgmt values accepted by wifi.cfg / wifi-manage. */
+static void wifi_classify_flags(const char *flags, char *km, size_t kmsz, char *sec, size_t secsz)
+{
+    int psk = 0, sae = 0, eap = 0, wep = 0, owe = 0;
+    const char *p = flags;
+    while ((p = strchr(p, '[')) != NULL) {
+        const char *e = strchr(p + 1, ']');
+        if (!e) break;
+        size_t len = (size_t)(e - p - 1);
+        char tok[96];
+        if (len >= sizeof(tok)) len = sizeof(tok) - 1;
+        memcpy(tok, p + 1, len);
+        tok[len] = 0;
+        if (!strcmp(tok, "ESS") || !strcmp(tok, "UTF-8") || !strcmp(tok, "WPS") ||
+            !strcmp(tok, "P2P") || !strcmp(tok, "IBSS") || !strcmp(tok, "MESH") ||
+            !strcmp(tok, "DMG") || !strcmp(tok, "SAE-H2E") || !strcmp(tok, "SAE-PK")) {
+            /* capability markers only */
+        } else if (!strcmp(tok, "WEP")) {
+            wep = 1;
+        } else if (!strncmp(tok, "OWE", 3)) {
+            owe = 1;
+        } else if (strstr(tok, "PSK")) {
+            psk = 1;
+        } else if (strstr(tok, "SAE")) {
+            sae = 1;
+        } else if (strstr(tok, "EAP") || strstr(tok, "IEEE8021X") || strstr(tok, "OSEN")) {
+            eap = 1;
+        }
+        p = e + 1;
+    }
+    if (psk && sae) {
+        snprintf(km, kmsz, "WPA-PSK SAE");
+        snprintf(sec, secsz, "mixed");
+    } else if (sae) {
+        snprintf(km, kmsz, "SAE");
+        snprintf(sec, secsz, "sae");
+    } else if (psk) {
+        snprintf(km, kmsz, "WPA-PSK");
+        snprintf(sec, secsz, "psk");
+    } else if (eap) {
+        km[0] = 0;
+        snprintf(sec, secsz, "enterprise");
+    } else if (wep) {
+        km[0] = 0;
+        snprintf(sec, secsz, "wep");
+    } else if (owe) {
+        km[0] = 0;
+        snprintf(sec, secsz, "owe");
+    } else {
+        snprintf(km, kmsz, "NONE");
+        snprintf(sec, secsz, "open");
+    }
+}
+
+static int wifi_parse_scan_line(char *line, struct wifi_ap *ap)
+{
+    char *t1 = strchr(line, '\t');
+    if (!t1) return -1;
+    *t1++ = 0;
+    char *t2 = strchr(t1, '\t');
+    if (!t2) return -1;
+    *t2++ = 0;
+    char *t3 = strchr(t2, '\t');
+    if (!t3) return -1;
+    *t3++ = 0;
+    char *t4 = strchr(t3, '\t');
+    if (!t4) return -1;
+    *t4++ = 0;
+    size_t sl = strlen(t4);
+    while (sl > 0 && (t4[sl - 1] == '\n' || t4[sl - 1] == '\r')) t4[--sl] = 0;
+    if (sl == 0) return -1; /* hidden SSID: leave manual entry */
+    if (sl > 32) sl = 32;   /* 802.11 SSID limit */
+    memset(ap, 0, sizeof(*ap));
+    snprintf(ap->bssid, sizeof(ap->bssid), "%s", line);
+    ap->freq = atoi(t1);
+    ap->signal = atoi(t2);
+    wifi_classify_flags(t3, ap->key_mgmt, sizeof(ap->key_mgmt), ap->security, sizeof(ap->security));
+    memcpy(ap->ssid, t4, sl);
+    ap->ssid[sl] = 0;
+    return 0;
+}
+
+/* One row per SSID (strongest BSS wins); empty/hidden SSIDs are skipped. */
+static void wifi_scan_add(struct wifi_ap *aps, int *count, const struct wifi_ap *ap)
+{
+    for (int i = 0; i < *count; i++) {
+        if (!strcmp(aps[i].ssid, ap->ssid)) {
+            if (ap->signal > aps[i].signal) aps[i] = *ap;
+            return;
+        }
+    }
+    if (*count < WIFI_SCAN_MAX) aps[(*count)++] = *ap;
+}
+
+static int wifi_ap_cmp(const void *a, const void *b)
+{
+    const struct wifi_ap *x = (const struct wifi_ap *)a;
+    const struct wifi_ap *y = (const struct wifi_ap *)b;
+    if (x->signal != y->signal) return y->signal - x->signal;
+    return strcmp(x->ssid, y->ssid);
+}
+
+static int ui_query_param(const char *query, const char *key, char *out, size_t outsz)
+{
+    size_t klen = strlen(key);
+    const char *p = query;
+    out[0] = 0;
+    while (p && *p) {
+        const char *amp = strchr(p, '&');
+        size_t plen = amp ? (size_t)(amp - p) : strlen(p);
+        const char *eq = memchr(p, '=', plen);
+        if (eq) {
+            size_t nlen = (size_t)(eq - p);
+            if (nlen == klen && strncasecmp(p, key, klen) == 0) {
+                size_t vlen = plen - nlen - 1;
+                if (vlen >= outsz) vlen = outsz - 1;
+                memcpy(out, eq + 1, vlen);
+                out[vlen] = 0;
+                return 1;
+            }
+        }
+        if (!amp) break;
+        p = amp + 1;
+    }
+    return 0;
+}
+
+static const char WIFI_NOT_READY_JSON[] =
+    "{\"ok\":false,\"error\":\"WiFi 未就绪：请确认 WiFi 插件已启用并运行，且无线网卡已初始化\"}";
+
+static void ui_handle_scan(int fd, const char *query, int head_only)
+{
+    char action[16];
+    if (!ui_query_param(query, "action", action, sizeof(action))) {
+        ui_json_reply(fd, 400, "{\"ok\":false,\"error\":\"missing scan action\"}", head_only);
+        return;
+    }
+    if (!strcasecmp(action, "start")) {
+        char resp[512];
+        if (wifi_ctrl_cmd("BSS_FLUSH 0", resp, sizeof(resp)) != 0 ||
+            wifi_ctrl_cmd("SCAN", resp, sizeof(resp)) != 0) {
+            ui_json_reply(fd, 503, WIFI_NOT_READY_JSON, head_only);
+            return;
+        }
+        if (strncmp(resp, "OK", 2) != 0 && strncmp(resp, "FAIL-BUSY", 9) != 0) {
+            ui_json_reply(fd, 502, "{\"ok\":false,\"error\":\"启动 WiFi 扫描失败\"}", head_only);
+            return;
+        }
+        ui_json_reply(fd, 200, "{\"ok\":true}", head_only);
+        return;
+    }
+    if (!strcasecmp(action, "results")) {
+        const size_t cap = 32768;
+        char *resp = malloc(cap);
+        struct wifi_ap *aps = calloc(WIFI_SCAN_MAX, sizeof(*aps));
+        if (!resp || !aps) {
+            free(resp);
+            free(aps);
+            ui_json_reply(fd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
+            return;
+        }
+        if (wifi_ctrl_cmd("SCAN_RESULTS", resp, cap) != 0) {
+            free(resp);
+            free(aps);
+            ui_json_reply(fd, 503, WIFI_NOT_READY_JSON, head_only);
+            return;
+        }
+        if (strncmp(resp, "FAIL", 4) == 0) {
+            free(resp);
+            free(aps);
+            ui_json_reply(fd, 502, "{\"ok\":false,\"error\":\"读取 WiFi 扫描结果失败\"}", head_only);
+            return;
+        }
+        int n = 0;
+        char *save = NULL;
+        for (char *line = strtok_r(resp, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            struct wifi_ap ap;
+            if (wifi_parse_scan_line(line, &ap) == 0) wifi_scan_add(aps, &n, &ap);
+        }
+        qsort(aps, (size_t)n, sizeof(*aps), wifi_ap_cmp);
+        struct sbuf b;
+        memset(&b, 0, sizeof(b));
+        sb_puts(&b, "{\"ok\":true,\"results\":[");
+        for (int i = 0; i < n; i++) {
+            if (i) sb_puts(&b, ",");
+            sb_puts(&b, "{\"ssid\":");
+            sb_json_str(&b, aps[i].ssid);
+            sb_puts(&b, ",\"bssid\":");
+            sb_json_str(&b, aps[i].bssid);
+            sb_printf(&b, ",\"freq\":%d,\"signal\":%d,\"security\":", aps[i].freq, aps[i].signal);
+            sb_json_str(&b, aps[i].security);
+            sb_puts(&b, ",\"key_mgmt\":");
+            sb_json_str(&b, aps[i].key_mgmt);
+            sb_puts(&b, "}");
+        }
+        sb_puts(&b, "]}");
+        if (b.oom) ui_json_reply(fd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
+        else ui_json_reply(fd, 200, b.p, head_only);
+        free(b.p);
+        free(resp);
+        free(aps);
+        return;
+    }
+    ui_json_reply(fd, 400, "{\"ok\":false,\"error\":\"invalid scan action\"}", head_only);
+}
+
+static void ui_handle_client(int fd)
+{
+    struct timeval tv;
+    tv.tv_sec = 2;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof(tv));
+    char req[8192];
+    size_t len = 0;
+    while (len < sizeof(req) - 1) {
+        ssize_t n = recv(fd, req + len, sizeof(req) - 1 - len, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (n == 0) break;
+        len += (size_t)n;
+        req[len] = 0;
+        if (strstr(req, "\r\n\r\n")) break;
+    }
+    if (len == 0) return;
+    req[len] = 0;
+    char *eol = strstr(req, "\r\n");
+    if (!eol) {
+        ui_json_reply(fd, 400, "{\"ok\":false,\"error\":\"bad request\"}", 0);
+        return;
+    }
+    *eol = 0;
+    char *sp1 = strchr(req, ' ');
+    if (!sp1) {
+        ui_json_reply(fd, 400, "{\"ok\":false,\"error\":\"bad request\"}", 0);
+        return;
+    }
+    *sp1 = 0;
+    const char *method = req;
+    char *target = sp1 + 1;
+    char *sp2 = strchr(target, ' ');
+    if (sp2) *sp2 = 0;
+    int head_only = !strcmp(method, "HEAD");
+    if (strcmp(method, "GET") && strcmp(method, "HEAD")) {
+        ui_json_reply(fd, 405, "{\"ok\":false,\"error\":\"method not allowed\"}", head_only);
+        return;
+    }
+    char *q = strchr(target, '?');
+    const char *query = "";
+    if (q) {
+        *q = 0;
+        query = q + 1;
+    }
+    if (!strcmp(target, "/") || !strcmp(target, "/ui.html") || !strcmp(target, "/index.html")) {
+        size_t cap = 131072;
+        unsigned char *buf = malloc(cap);
+        if (!buf) {
+            ui_json_reply(fd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
+            return;
+        }
+        size_t got = 0;
+        if (read_file(P_UI, buf, cap, &got) < 0) {
+            free(buf);
+            const char *nf = "ui.html not found\n";
+            ui_http_reply(fd, 404, "text/plain; charset=utf-8", nf, strlen(nf), head_only);
+            return;
+        }
+        ui_http_reply(fd, 200, "text/html; charset=utf-8", (const char *)buf, got, head_only);
+        free(buf);
+        return;
+    }
+    if (!strcmp(target, "/api/scan")) {
+        ui_handle_scan(fd, query, head_only);
+        return;
+    }
+    if (!strcmp(target, "/api/health")) {
+        ui_json_reply(fd, 200, "{\"ok\":true,\"service\":\"wifi-ui\"}", head_only);
+        return;
+    }
+    if (!strcmp(target, "/favicon.ico")) {
+        ui_http_reply(fd, 204, "text/plain; charset=utf-8", "", 0, head_only);
+        return;
+    }
+    ui_json_reply(fd, 404, "{\"ok\":false,\"error\":\"not found\"}", head_only);
+}
+
+static int ui_listen(void)
+{
+    mkdir_parent(P_UI_SOCK);
+    unlink(P_UI_SOCK);
+    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0) {
+        wlog("ui socket failed: %s", strerror(errno));
+        return -1;
+    }
+    struct sockaddr_un sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sun_family = AF_UNIX;
+    snprintf(sa.sun_path, sizeof(sa.sun_path), "%s", P_UI_SOCK);
+    if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
+        wlog("ui bind %s failed: %s", P_UI_SOCK, strerror(errno));
+        close(fd);
+        return -1;
+    }
+    chmod(P_UI_SOCK, 0600);
+    if (listen(fd, 8) != 0) {
+        wlog("ui listen %s failed: %s", P_UI_SOCK, strerror(errno));
+        close(fd);
+        unlink(P_UI_SOCK);
+        return -1;
+    }
+    return fd;
 }
 
 /* ------------------------------------------------------------------ */
@@ -848,6 +1323,20 @@ static int apply_cfg(const struct wifi_cfg *cfg, const char *why)
     return 0;
 }
 
+/* Header-only wpa_supplicant.conf (no network block) for unconfigured /
+ * rejected cfg: wpa_supplicant still runs so Web can scan nearby SSIDs. */
+static int apply_scan_only(void)
+{
+    char buf[512];
+    int n = render_wpa_conf_buf(NULL, buf, sizeof(buf));
+    if (n < 0) return -1;
+    if (write_atomic(P_WPACONF, buf, (size_t)n, 0600) != 0) {
+        wlog("failed to write %s: %s", P_WPACONF, strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
 static int cmd_check(const char *path)
 {
     unsigned char raw[4096];
@@ -918,6 +1407,8 @@ static void load_env(void)
     env_set("WM_WPALOG", &P_WPALOG);
     env_set("WM_DHCLOG", &P_DHCLOG);
     env_set("WM_RUN", &P_RUN);
+    env_set("WM_UI", &P_UI);
+    env_set("WM_UI_SOCK", &P_UI_SOCK);
     const char *pm = getenv("WM_POLL_MS");
     if (pm && atol(pm) >= 100) POLL_MS = atol(pm);
     const char *extra = getenv("WM_WPA_EXTRA");
@@ -970,13 +1461,19 @@ int main(int argc, char **argv)
             apply_cfg(&cur_cfg, P_CFG);
             iface_reset();
         } else if (pr == 0) {
-            wlog("config %s unconfigured (no ssid)", P_CFG);
+            wlog("config %s unconfigured (no ssid); wpa_supplicant kept for WiFi scan", P_CFG);
+            apply_scan_only();
         } else {
-            wlog("config %s rejected: %s", P_CFG, err);
+            wlog("config %s rejected: %s; wpa_supplicant kept for WiFi scan", P_CFG, err);
+            apply_scan_only();
         }
     } else {
-        wlog("cannot read config %s: %s", P_CFG, strerror(errno));
+        wlog("cannot read config %s: %s; wpa_supplicant kept for WiFi scan", P_CFG, strerror(errno));
+        apply_scan_only();
     }
+
+    int ui_fd = ui_listen();
+    if (ui_fd >= 0) wlog("ui listening on %s (ui=%s)", P_UI_SOCK, P_UI);
 
     struct child wpa = { "wpa_supplicant", 0, 0 };
     struct child dhc = { "udhcpc", 0, 0 };
@@ -984,16 +1481,37 @@ int main(int argc, char **argv)
         long long now = now_ms();
         check_child(&wpa, now);
         check_child(&dhc, now);
-        if (have_cfg && !stop_flag) {
+        if (!stop_flag) {
             if (!iface_exists()) wifi_hw_init(0);
             if (iface_exists()) {
+                /* Always keep wpa_supplicant alive (even unconfigured) so the
+                 * Web UI can scan nearby SSIDs before the first connection. */
                 start_wpa(&wpa, now);
-                start_udhcpc(&dhc, now);
+                if (have_cfg) start_udhcpc(&dhc, now);
             }
         }
-        sleep_ms(POLL_MS);
+        if (ui_fd >= 0) {
+            struct pollfd pfd;
+            pfd.fd = ui_fd;
+            pfd.events = POLLIN;
+            pfd.revents = 0;
+            int pr = poll(&pfd, 1, (int)POLL_MS);
+            if (pr > 0 && (pfd.revents & POLLIN)) {
+                int cfd = accept(ui_fd, NULL, NULL);
+                if (cfd >= 0) {
+                    ui_handle_client(cfd);
+                    close(cfd);
+                }
+            }
+        } else {
+            sleep_ms(POLL_MS);
+        }
     }
 
+    if (ui_fd >= 0) {
+        close(ui_fd);
+        unlink(P_UI_SOCK);
+    }
     wlog("stopping (signal)");
     kill_proc(&dhc);
     kill_proc(&wpa);

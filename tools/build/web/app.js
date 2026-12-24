@@ -377,7 +377,7 @@ function makeRow(p,row){
   toggle.ariaLabel='启用 '+id
   let op=add(add(row,'td'),'div',null,'flex op')
   // Keep optional actions on the left. The common controls align from the right.
-  row.settings=mark(btn(op,'',()=>configPanel(id)),'settings','设置',id,'插件设置')
+  row.settings=mark(btn(op,'',()=>openSettings(id)),'settings','设置',id,'插件设置')
   row.run=btn(op,'',()=>ask(row.plugin,row.plugin.pid>0?'stop':'start'))
   mark(btn(op,'',()=>log(id)),'log','日志',id,'查看运行日志')
   row.reload=mark(btn(op,'',()=>ask(row.plugin,'reload'),'reload'),'reload','重载',id,'重载插件，读取磁盘上的插件包和配置后重启')
@@ -419,7 +419,7 @@ function render(data){
       toggle.firstChild.setAttribute('aria-checked',p.enabled)
       let cmd=p.pid>0?'stop':'start',run=row.run
       run.disabled=row.reload.disabled=!p.enabled||(p.pid<=0&&!p.loaded)
-      row.settings.hidden=!(p.cfg_disk&&p.source=='local'&&p.packaged)
+      row.settings.hidden=!canSettings(p)
       if(run.className!=cmd){
         run.className=cmd
         mark(run,cmd,labels[cmd],p.id)
@@ -492,7 +492,7 @@ $('help').onclick=()=>{
     '启用时解包并解压 .xil、把 .cfg 快照到内存；之后改磁盘上的 .xil/.cfg 不影响正在运行的版本，网页显示“磁盘有更新”。',
     '更新后点击“重载”/“重载到最新版”读取磁盘最新 .xil/.cfg 并重启；5 秒试用或健康检查失败自动回滚。停止仅本次生效；禁用后重新启用会加载最新版。',
     '.xil 是 R1869Y 专用插件包（XIL1869Y + system=R1869Y；支持 raw DEFLATE 压缩，启用时内存解压），其他项目的 .xil 会被拒绝；最大 2 MiB。清单 cfg=1 表示需要 .cfg，缺失时启用自动生成默认配置；插件 ID 和包名统一使用小写。',
-    'cfg=1 的插件在详情页显示“插件设置”按钮：可在 Web 中编辑配置（wifi 提供 SSID/密码/加密方式/隐藏 SSID 表单），保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
+    '插件设置：插件包内带 ui.html 的插件由面板动态显示“插件设置”并加载插件自带的设置界面（界面与扫描等逻辑都在插件里，面板只做通用代理）；其他 cfg=1 插件显示文本配置编辑器。保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
     '插件包解包/暂存仍在内存 /tmp/plugins/<id>（重启清空）；插件临时/缓存目录为 /mnt/userdata/cache/<id>（环境变量 TMPDIR / PLUGIN_CACHE / PLUGIN_TMPDIR），每个插件缓存配额 128 KiB，超限由 plugin-mgr 清理最旧文件；运行内存按插件自身设计使用。',
     '文件管理页可浏览设备本地 /mnt/userdata，支持上传、下载、新建文件夹、重命名、删除与编辑文本文件。单文件上传上限为 2 MiB，文本编辑上限为 64 KiB。第一条显示整分区的空间使用率，块数按每块 32 KiB 计算。第二条显示当前目录各项的大小占比。悬停可查看名称、大小和百分比，点击目录色带可进入目录。点击计算器可统计文件夹大小。',
     '/tmp/run/plugin-mgr.sock · plugin-mgr ctl list|status|start|stop|restart|reload|enable|disable|scan|install [FILE.xil]|uninstall|log'
@@ -560,26 +560,46 @@ function showPlugin(id){
   if(p.has_update)add(content,'p','磁盘上的 .xil/.cfg 已变化；当前运行的是内存中已加载版本。点击“重载到最新版”后生效。','trial')
   if(id=='web')add(content,'p','重载/重启或停止 web 会断开当前连接。','trial')
   if(!local)add(content,'p','请在电脑上删除 U 盘根目录中的 .xil（及同名 .cfg）来卸载。')
-  if(p.cfg_disk&&local&&p.packaged)action('插件设置',()=>configPanel(id),'','settings')
+  if(canSettings(p))action('插件设置',()=>openSettings(id),'','settings')
   action('卸载',()=>ask(p,'uninstall'),'danger','trash').disabled=!local
   action('重启',()=>ask(p,'restart'),'','restart').disabled=!p.enabled||(!p.loaded&&p.pid<=0)
   action('重载到最新版',()=>ask(p,'reload'),'primary','reload').disabled=!p.enabled||(!p.loaded&&p.pid<=0)
   action('查看日志',()=>log(id),'','log')
 }
-function parseCfgText(txt){
-  let o={}
-  for(let line of String(txt||'').split(/\r?\n/)){
-    line=line.trim()
-    if(!line||line[0]=='#'||line[0]==';')continue
-    let i=line.indexOf('=')
-    if(i<0)continue
-    let k=line.slice(0,i).trim().toLowerCase(),v=line.slice(i+1).trim()
-    if(v.length>=2&&v[0]=='"'&&v[v.length-1]=='"')v=v.slice(1,-1)
-    o[k]=v
+const pluginUiFile=p=>!!(p&&p.files&&p.files.some(f=>f.path==='ui.html'))
+const canSettings=p=>!!(p&&p.source=='local'&&p.packaged&&(pluginUiFile(p)||p.cfg_disk))
+function openSettings(id){let p=find(id);if(p)(pluginUiFile(p)?pluginUiPanel(id):configPanel(id))}
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin&&e.origin!=='null')return
+  let d=e.data
+  if(!d||d.r1869y!=='plugin-ui')return
+  if(d.message)toast(d.message,!!d.bad)
+  if(d.saved){last='';poll('list')}
+  if(d.close)closePanel()
+})
+async function pluginUiPanel(id){
+  let p=find(id)
+  if(!p)return
+  popup(id+' · 插件设置','config pluginui-dialog')
+  add(content,'p','正在加载插件设置界面…','cfgmeta')
+  let html
+  try{
+    let resp=await fetch('/api/plugin/'+encodeURIComponent(id)+'/ui.html',{cache:'no-store'})
+    let raw=await resp.text()
+    if(!resp.ok){let j;try{j=JSON.parse(raw)}catch{}throw Error(j&&j.error?j.error:'HTTP '+resp.status)}
+    html=raw
+  }catch(e){
+    content.replaceChildren();add(content,'p','无法加载插件设置界面：'+(e&&e.name=='Error'?e.message:'请求失败')+'（请确认插件已启用并运行）','cfgmeta')
+    action('关闭',closePanel);return
   }
-  return o
+  content.replaceChildren()
+  let frame=document.createElement('iframe')
+  frame.className='pluginui';frame.title=id+' 插件设置'
+  frame.setAttribute('sandbox','allow-scripts allow-forms allow-same-origin allow-modals')
+  frame.srcdoc=html
+  content.append(frame)
+  action('关闭',closePanel)
 }
-const cfgField=(parent,label,el)=>{add(parent,'label',label);parent.append(el);return el}
 async function configPanel(id){
   let p=find(id)
   if(!p)return
@@ -590,39 +610,10 @@ async function configPanel(id){
   catch(e){ content.replaceChildren(); add(content,'p','读取配置失败：'+e.message); action('关闭',closePanel); return }
   content.replaceChildren(); $('actions').replaceChildren()
   add(content,'p',(j.file||id+'.cfg')+' · '+(j.size??(j.content||'').length)+' 字节 · '+(j.path||''),'cfgmeta')
-  let editor
-  if(id=='wifi'){
-    let c=parseCfgText(j.content),form=add(content,'div',null,'cfgform')
-    let ssid=cfgField(form,'SSID',Object.assign(document.createElement('input'),{type:'text',maxLength:32,value:c.ssid||'',placeholder:'1..32 字节'}))
-    let pwd=cfgField(form,'密码',Object.assign(document.createElement('input'),{type:'password',maxLength:64,value:c.password||c.psk||'',placeholder:'8..63 字符或 64 位十六进制；开放网络留空'}))
-    let sel=cfgField(form,'加密方式',Object.assign(document.createElement('select'),{}))
-    for(let [v,t] of [['WPA-PSK','WPA/WPA2-PSK'],['SAE','WPA3-SAE'],['WPA-PSK SAE','WPA2/WPA3 混合'],['NONE','开放网络 (NONE)']])sel.add(new Option(t,v))
-    let km=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\s+/).sort().join(' ')
-    sel.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(km)?km:(c.password||c.psk?'WPA-PSK':'NONE')
-    let hidden=cfgField(form,'隐藏 SSID',Object.assign(document.createElement('input'),{type:'checkbox',checked:['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())}))
-    editor={
-      get(){
-        let lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]
-        if(sel.value!='NONE')lines.push('password='+pwd.value)
-        lines.push('key_mgmt='+sel.value,'hidden='+(hidden.checked?'1':'0'))
-        return lines.join('\n')+'\n'
-      },
-      validate(){
-        let s=ssid.value.trim()
-        if(!s)return '请填写 SSID'
-        if(new TextEncoder().encode(s).length>32)return 'SSID 不能超过 32 字节'
-        if(sel.value!='NONE'){
-          let k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)
-          if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'
-        }
-        return ''
-      }
-    }
-  }else{
-    let ta=add(content,'textarea','')
-    ta.value=j.content||'';ta.spellcheck=false;ta.rows=12
-    editor={get:()=>ta.value,validate:()=>''}
-  }
+  let ta=add(content,'textarea','')
+  ta.value=j.content||'';ta.spellcheck=false;ta.rows=12
+  let editor={get:()=>ta.value,validate:()=>''}
+
   action('取消',closePanel)
   action('保存',()=>saveConfig(id,editor,false))
   action('保存并重载',()=>saveConfig(id,editor,true),'primary')
