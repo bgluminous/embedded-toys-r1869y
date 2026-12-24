@@ -17,7 +17,6 @@
 - [ ] **旧 userdata 升级机制**：仅刷 rootfs 不会重播 `/mnt/userdata/srv/web` 与 `/mnt/userdata/plugins/web.xil`（`.web_seeded` 已存在）；可给播种标记加版本/哈希，或在升级说明中要求热更新/整片刷写。
 - [ ] **恢复平台 `/flash_chunk` 幂等缓存改进**：`src/recovery/failsafe/failsafe.c` 目前仅按 `mode/address/length` 判断，连续刷同尺寸 rootfs 可能误判重试；建议加入内容哈希/随机号（当前由 `tools/flash/flash_rootfs_chunk.py` 两遍 multipart erase+write 规避）。
 - [ ] **每插件内存统计精度（可选）**：当前用 `/proc/<pid>/stat` RSS 汇总，共享页会重复计入；如需更精确可读取 `/proc/<pid>/smaps` 的 PSS（低端设备开销较大，按需评估）。
-- [ ] **BootLoader 软件窗口取舍**：当前 zloader 第 3 字节 `0x58` 使每次冷启动多约 8 秒 `19D2:0256` 等待；Linux 内 mtd0/mtd2 写保护，只能进恢复平台后用 `tools/flash/zloader_usb_boot.py restore` / `enable` 切换（或重写 mtd0）；不要调用恢复平台 `/backup?part=zloader`（会挂起）。
 
 ## 2. 已完成摘要（备查）
 
