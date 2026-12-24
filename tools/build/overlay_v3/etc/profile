@@ -1,0 +1,3 @@
+# /etc/profile: login shell environment for SSH sessions
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PS1='[r1869y \w]# '

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R1869Y 插件管理</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<header>
+  <div class="wrap flex">
+    <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg>R1869Y</strong>
+    <nav class="flex">
+      <a href="#manage" data-i="plugins" aria-current="page">插件管理</a>
+      <a href="#monitor" data-i="monitor">系统监控</a>
+      <a href="#files" data-i="folder">文件管理</a>
+    </nav>
+    <span id="address"></span><span id="conn">连接中</span>
+    <button id="refresh" data-i="refresh" aria-label="刷新数据"></button>
+    <button id="help" data-i="help" aria-label="插件使用指南"></button>
+  </div>
+</header>
+<main class="wrap">
+  <p id="error" role="status" hidden></p>
+  <section id="stats" class="box" aria-label="设备概览">
+    <div><span data-i="clock">运行时间</span><strong id="uptime">--:--:--</strong><small id="chip">ZX297520V3</small></div>
+  </section>
+
+  <section id="plugins" class="box">
+    <div class="bar flex">
+      <div id="tabs" class="flex" aria-label="按状态筛选">
+        <button aria-pressed="true">全部插件<b>–</b></button>
+        <button aria-pressed="false">运行中<b>–</b></button>
+        <button aria-pressed="false">未运行<b>–</b></button>
+        <button aria-pressed="false">已禁用<b>–</b></button>
+      </div>
+      <select id="source" aria-label="筛选插件来源"><option value="">全部来源</option><option value="local">本地包</option></select>
+      <label data-i="search"><input type="search" id="search" placeholder="搜索插件" aria-label="搜索插件"></label>
+      <button id="upload" class="primary" data-i="upload" aria-label="上传 .xil"><span>上传<span> .xil</span></span></button>
+      <input type="file" id="file" accept=".xil" hidden>
+      <button id="scan" data-i="scan" aria-label="扫描插件源"><span>扫描<span>插件源</span></span></button>
+    </div>
+    <div id="viewport" tabindex="0" role="region" aria-label="插件列表">
+      <table>
+        <thead><tr><th>插件名称</th><th>版本</th><th>运行状态</th><th>来源</th><th>PID / 内存</th><th>包大小</th><th>自动启动</th><th>连续失败</th><th>启用</th><th>操作</th></tr></thead>
+        <tbody id="list"></tbody>
+      </table>
+      <div id="empty" role="status">正在读取插件…</div>
+    </div>
+  </section>
+  <section id="lower">
+    <div id="trend" class="box">
+      <h2 class="flex" data-i="trend">资源趋势<small id="legend">CPU　<span>内存</span></small></h2>
+      <div id="plot"><small>100%<br>75<br>50<br>25<br>0</small>
+      <svg id="chart" viewBox="0 0 600 140" preserveAspectRatio="none" aria-label="CPU 和内存使用率变化">
+        <defs><linearGradient id="shade" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".2"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+        <path fill="url(#shade)"/><path/><path/>
+      </svg></div>
+      <small id="range"></small>
+    </div>
+    <div id="terminal" class="box">
+      <h2 class="flex" data-i="log">插件日志
+        <select id="channel" aria-label="选择日志"></select>
+        <small id="live"></small>
+        <button id="pull" disabled data-i="refresh" aria-label="刷新日志"></button>
+        <button id="expand" disabled data-i="expand" aria-label="展开日志"></button>
+      </h2>
+      <pre id="tail">暂无插件日志</pre>
+    </div>
+  </section>
+  <section id="system" hidden>
+    <div class="box">
+      <h2 class="flex" data-i="stats">资源明细</h2>
+      <dl id="details"></dl>
+    </div>
+    <div class="box">
+      <h2 class="flex" data-i="partitions">闪存分区<button id="export" data-i="export" disabled>导出诊断快照</button></h2>
+      <div id="strip" class="flex"></div>
+      <table><thead><tr><th>设备</th><th>分区</th><th>容量（块数）</th><th>占总 NAND</th><th>使用率</th><th>剩余空间（块）</th><th>挂载点</th><th>权限</th></tr></thead><tbody id="mtd"></tbody></table>
+    </div>
+  </section>
+  <section id="files" hidden>
+    <div class="box filebox">
+      <div class="bar flex filebar">
+        <div id="crumbs" class="flex" aria-label="当前路径"></div>
+        <span id="fileinfo"></span>
+        <button id="fup" data-i="up" aria-label="上一级目录"></button>
+        <button id="fmkdir" data-i="folderplus">新建文件夹</button>
+        <button id="fupload" class="primary" data-i="upload">上传文件</button>
+        <input type="file" id="finput" multiple hidden>
+        <button id="frefresh" data-i="refresh" aria-label="刷新文件列表"></button>
+      </div>
+      <div class="meters">
+        <div class="fspace" aria-label="用户存储空间">
+          <span class="flex" data-i="disk">用户存储（整分区）</span>
+          <div class="spacebar" id="fspacebar" role="progressbar" aria-label="用户存储使用率" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div>
+          <strong id="fspacetext">读取中…</strong>
+        </div>
+        <div class="fspace" aria-label="当前目录占用组合">
+          <span class="flex" data-i="usage">当前目录占用</span>
+          <div class="usagebar" id="fusagebar" role="group" aria-label="当前目录占用组合"></div>
+          <strong id="fusageTotal">正在统计…</strong>
+        </div>
+      </div>
+      <div id="fview" tabindex="0" role="region" aria-label="文件列表">
+        <table>
+          <thead><tr><th>名称</th><th>大小</th><th>修改时间</th><th>操作</th></tr></thead>
+          <tbody id="flist"></tbody>
+        </table>
+        <div id="fempty" role="status">正在读取文件…</div>
+      </div>
+    </div>
+  </section>
+  <footer class="flex"><span id="summary"></span><span id="updated"></span><button id="auto">暂停自动刷新</button></footer>
+</main>
+<dialog id="modal" aria-labelledby="title">
+  <h2 class="flex"><span id="title"></span><button data-i="close" id="close" aria-label="关闭"></button></h2>
+  <div id="content"></div>
+  <div id="actions" class="flex"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<div id="memtip" role="tooltip" hidden></div>
+<div id="usagetip" role="tooltip" hidden></div>
+<script src="/app.js"></script>
+</html>

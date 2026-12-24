@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R1869Y 固件恢复平台 · Web Failsafe</title>
+<link rel="stylesheet" href="/style.css">
+<script defer src="/main.js"></script>
+<header>
+<div class="wrap row">
+  <svg width="36" height="36" viewBox="-18 -18 36 36" fill="var(--blue)">
+    <path id="logo" d="M0-16 17-7 0 2-17-7ZM-17 0l4-2 13 7 13-7 4 2L0 9ZM-17 7l4-2 13 7 13-7 4 2L0 16Z"/>
+  </svg>
+  <b>Web Failsafe</b><span>固件恢复平台</span>
+  <small id="mode">连接中</small>
+  <button onclick="$('guide').showModal()"><svg><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 0-1 2m0 3h.1"/></svg>操作指南</button>
+</div>
+</header>
+<main class="wrap">
+<aside>
+  <svg id="board" aria-hidden="true" viewBox="-160 -100 320 200">
+    <linearGradient id="metal" x2=".7" y2="1">
+      <stop stop-color="#546985"/><stop offset="1" stop-color="#101d36"/>
+    </linearGradient>
+    <g transform="matrix(1 .54 -1 .54 0 10)">
+      <g id="wires" fill="none" stroke="#accafa">
+        <path d="M0-39V-99L-32-131V-180M-8-42V-74L-44-110V-146M-16-40V-69L-54-107M-24-43V-61L-73-110V-174M-32-42V-55L-60-83M8-40V-84L31-107V-170M16-40V-70L54-108M24-40V-58L76-110V-171M32-40V-54L57-79"/>
+        <path stroke="#699fff" stroke-width="5" stroke-linecap="round" d="M-54-107h.1M-60-83h.1M54-108h.1M57-79h.1M0-99h.1"/>
+        <path stroke-width="11" stroke-dasharray="4 3" stroke="#8093ae" d="M-37-50h74"/>
+        <path stroke-width="9" stroke-dasharray="4 3" stroke="#ccdaec" d="M-37-49h74"/>
+      </g>
+      <use href="#wires" transform="rotate(90)"/><use href="#wires" transform="rotate(180)"/><use href="#wires" transform="rotate(270)"/>
+    </g>
+    <path style="filter:drop-shadow(0 9px 7px #183e7c66)" fill="#101d34" d="M-88-6H88V9Q88 12 84 14L4 57Q0 59-4 57L-84 14Q-88 12-88 9Z"/>
+    <path fill="#263957" d="M-88-6 0 41V58L-84 14Q-88 12-88 9Z"/>
+    <path id="pins" transform="matrix(1 .54 0 1 -45 30)" stroke="#a2b4cc" stroke-width="9" stroke-dasharray="4 3" d="M-37 0h74"/>
+    <use href="#pins" transform="scale(-1 1)"/>
+    <g transform="matrix(1 .54 -1 .54 0 -7)">
+      <rect x="-45" y="-45" width="90" height="90" rx="4" fill="url(#metal)" stroke="#697c99"/>
+      <rect x="-41" y="-41" width="82" height="82" rx="3" fill="none" stroke="#788cac" stroke-width=".6"/>
+      <circle cx="-34" cy="34" r="2" fill="#a4c7ff"/>
+      <use href="#logo" transform="rotate(-45) scale(1.5)" fill="#edf5ff"/>
+    </g>
+  </svg>
+  <h1>R1869Y</h1><span>Sanechip ZX297520V3</span>
+  <dl>
+    <dt>设备地址</dt><dd>10.11.11.1</dd>
+    <dt>闪存型号</dt><dd id="model">检测中</dd>
+    <dt>闪存容量</dt><dd>8 MB · SPI NOR</dd>
+    <dt>分区布局</dt><dd>v8 · 6 个分区</dd>
+    <dt>引导程序</dt><dd id="version">U-Boot</dd>
+  </dl>
+  <button onclick="$('info').showModal()"><svg><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3M9 9h6v6H9z"/></svg>设备详情</button>
+</aside>
+<article>
+  <nav>
+    <button aria-pressed="true"><svg><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>固件刷写</button>
+    <button><svg><path d="M12 3v11m-4-4 4 4 4-4M4 14v4q0 2 2 2h12q2 0 2-2v-4"/></svg>备份导出</button>
+    <button><svg><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>闪存分区</button>
+  </nav>
+  <section>
+    <fieldset id="edit">
+      <h2><i>1</i>选择刷写目标</h2>
+      <div class="grid" id="types"></div>
+      <div id="custom" class="row" hidden>
+        <select id="parts" aria-label="选择分区"></select>
+        <input id="target" maxlength="31" aria-label="分区名或偏移" placeholder="分区名或 0x408000" value="rootfs">
+      </div>
+      <h2><i>2</i>选择固件文件</h2>
+      <label id="drop">
+        <input type="file" id="file">
+        <svg viewBox="0 0 24 24"><path d="M7 18H6a5 5 0 0 1-1-10 7 7 0 0 1 13 1 4.5 4.5 0 0 1 0 9h-1M12 22V11m-4 4 4-4 4 4"/></svg>
+        <span id="filename">将固件拖到这里，或 <strong>点击选择文件</strong></span>
+        <small id="limit"></small>
+      </label>
+      <div class="row actions" id="actions">
+        <svg><path d="M10.5 4a1.7 1.7 0 0 1 3 0l8 14q1 2-1 2h-17q-2 0-1-2zM12 9v4m0 3h.1"/></svg>
+        刷写期间请勿断电或拔出 USB
+        <button class="primary" id="upload">上传并校验<svg><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button>
+      </div>
+    </fieldset>
+    <div id="progress" role="status" hidden>上传进度 <b id="pct"></b><progress id="bar" max="100"></progress></div>
+    <div id="verify" hidden role="status">
+      <h2><i>3</i>核对 MD5 和刷写目标</h2>
+      <code id="hash"></code>
+      <p id="summary"></p>
+      <div class="row actions">刷写期间请勿断电或拔出 USB<button class="primary" id="confirm">确认刷写</button></div>
+    </div>
+  </section>
+  <section hidden>
+    <h2>整片备份</h2>
+    <p>将闪存中的全部分区保存到电脑，供恢复设备时使用。</p>
+    <button class="primary" onclick="backup('full')">下载完整镜像 · 8 MB</button>
+    <h2>分区备份</h2>
+    <div class="grid" id="backups"></div>
+    <h2>按名称导出</h2>
+    <div class="row"><input id="name" aria-label="分区名" placeholder="输入分区名，如 rootfs"><button onclick="backup($('name').value.trim())">导出分区</button></div>
+  </section>
+  <section hidden>
+    <div class="row"><h2>闪存分区表</h2><button onclick="loadParts()">刷新</button></div>
+    <p id="status" role="status"></p>
+    <table>
+      <thead><tr><th>#</th><th>分区</th><th>起始偏移</th><th>大小</th><th>操作</th></tr></thead>
+      <tbody id="list"></tbody>
+    </table>
+  </section>
+</article>
+</main>
+<footer>R1869Y Web Failsafe · v8</footer>
+<div id="toast" role="status" hidden></div>
+<dialog id="info">
+  <h2>设备详情</h2>
+  <p>R1869Y · Sanechip ZX297520V3<br>Cortex-A53 · 32-bit<br>USB RNDIS · 10.11.11.1<br>DHCP 10.11.11.100 ~ 200</p>
+  <p id="flash_info"></p>
+  <button onclick="this.closest('dialog').close()">关闭</button>
+</dialog>
+<dialog id="guide">
+  <h2>操作指南</h2>
+  <p>仅适用于 R1869Y 的 8 MB SPI NOR 和 v8 分区布局。建议先导出完整备份。</p>
+  <p>选择目标和镜像，上传后核对文件大小与 MD5。确认刷写将覆盖目标数据，请保持供电和 USB 连接。</p>
+  <p>回读校验成功后，断开 USB 和电源，重新上电冷启动。</p>
+  <button onclick="this.closest('dialog').close()">关闭</button>
+</dialog>
+</html>

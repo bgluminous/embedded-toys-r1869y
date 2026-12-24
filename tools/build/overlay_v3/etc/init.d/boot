@@ -1,0 +1,160 @@
+#!/bin/sh
+# r1869y v6/v7 first-stage boot script (minimal fixed read-only base).
+# Run once by /sbin/init after proc/sys/dev/pts/tmp are mounted and mdev -s ran.
+#
+# 启动链关键坑（详见 r1869y-newrootfs/NOTES-启动链踩坑记录.md）：
+# 1. 根文件系统是只读 SquashFS：/mnt/userdata、/mnt/imagefs、/mnt/nvrofs 目录和
+#    /etc_rw -> /mnt/userdata/etc_rw 符号链接必须在 rootfs 构建时预建，不能靠运行时 mkdir。
+# 2. 内核 SysEntry/NV_Init 需要先挂载 imagefs、nvrofs（只读）并有可写
+#    /etc_rw/psnv；缺失会走 c024add0 modem panic 断言挂死。
+# 3. nvrofs 兼容两种布局：v7 为 32K SquashFS（只读出厂基线），v6 为 160K JFFS2
+#    （内核 jffs2 要求 >= 5 个擦除块）；这里优先 SquashFS，失败再回退 JFFS2。
+# 4. 最后必须写 /proc/sys/kernel/sysentry 唤醒 ZTEMainThread，SysEntry 末尾
+#    run_init2() 才会注册 zx_soft_wdt，停止约 76 秒一次的硬件看门狗复位。
+# 5. 故意把 USB gadget 放在 sysentry 之前：即使 SysEntry 失败，主机仍能看到 USB
+#    设备用于诊断，不会完全失联。
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+mkdir -p /tmp/log
+exec >>/tmp/log/boot.log 2>&1
+echo "=== boot start $(cat /proc/uptime) ==="
+
+# --- low-RAM tuning ---
+echo 80    > /proc/sys/vm/swappiness
+echo 2048  > /proc/sys/vm/min_free_kbytes
+echo 2     > /proc/sys/vm/min_free_order_shift
+echo 32768 > /proc/sys/kernel/msgmnb
+
+# --- zram swap (12MB) ---
+if [ -e /sys/block/zram0/disksize ]; then
+    cur=$(cat /sys/block/zram0/disksize 2>/dev/null)
+    if [ "$cur" = "0" ] || [ -z "$cur" ]; then
+        echo 12582912 > /sys/block/zram0/disksize
+    fi
+    mkswap /dev/zram0 >/dev/null 2>&1
+    if swapon /dev/zram0 2>/dev/null; then
+        echo "zram swap enabled"
+    else
+        echo "WARN: swapon zram failed"
+    fi
+fi
+
+# --- loopback ---
+ifconfig lo 127.0.0.1 up
+
+# --- writable userdata (mtd5 jffs2) ---
+mkdir -p /mnt/userdata
+if [ "${SKIP_USERDATA:-0}" = "1" ]; then
+    echo "SKIP_USERDATA=1: using tmpfs for /mnt/userdata (trial mode)"
+    mount -t tmpfs -o size=5m tmpfs /mnt/userdata 2>/dev/null
+elif mount -t jffs2 /dev/mtdblock5 /mnt/userdata 2>/dev/null; then
+    echo "userdata mounted"
+else
+    echo "WARN: userdata mount failed, falling back to tmpfs (not persistent)"
+    mount -t tmpfs -o size=5m tmpfs /mnt/userdata 2>/dev/null
+fi
+
+# 可写目录必须在触发 SysEntry 之前准备好：/etc_rw 是指向这里的符号链接，
+# 内核 NV_Init 会创建/读取 /etc_rw/psnv/{rw_work,rw_backup,work_flag,backup_flag,fac_flag,nvrwall.hash}
+mkdir -p /mnt/userdata/cache /mnt/userdata/etc_rw /mnt/userdata/etc_rw/psnv \
+         /mnt/userdata/var /mnt/userdata/srv /mnt/userdata/plugins /tmp/plugins /tmp/log
+# legacy directory-based plugin compatibility dir is removed; clean up if empty
+rmdir /mnt/userdata/srv/plugins 2>/dev/null
+
+# --- kernel SysEntry/NV_Init needs imagefs (ro) and nvrofs (ro) mounted ---
+mkdir -p /mnt/imagefs /mnt/nvrofs
+IMG_OK=0
+NV_OK=0
+if mount -t jffs2 -o ro /dev/mtdblock3 /mnt/imagefs 2>/dev/null; then
+    echo "imagefs mounted ro"
+    IMG_OK=1
+else
+    echo "WARN: imagefs mount failed"
+fi
+if mount -t squashfs -o ro /dev/mtdblock1 /mnt/nvrofs 2>/dev/null; then
+    echo "nvrofs mounted ro (squashfs)"
+    NV_OK=1
+elif mount -t jffs2 -o ro /dev/mtdblock1 /mnt/nvrofs 2>/dev/null; then
+    echo "nvrofs mounted ro (jffs2)"
+    NV_OK=1
+else
+    echo "WARN: nvrofs mount failed"
+fi
+echo "mounts: img=$IMG_OK nv=$NV_OK"
+
+# --- first-boot seed: Web management page + web plugin package (local source) ---
+# First boot only: copy /usr/share/web/* and /usr/share/packages/web.xil into userdata.
+# Existing userdata with .web_seeded is left untouched (update userdata manually on rootfs-only upgrades).
+if [ ! -f /mnt/userdata/srv/.web_seeded ] && [ -d /usr/share/web ]; then
+    echo "seeding /mnt/userdata/srv/web and web plugin package"
+    mkdir -p /mnt/userdata/srv/web /mnt/userdata/plugins
+    cp /usr/share/web/* /mnt/userdata/srv/web/ 2>/dev/null
+    if [ -f /usr/share/packages/web.xil ]; then
+        cp /usr/share/packages/web.xil /mnt/userdata/plugins/web.xil 2>/dev/null
+    fi
+    echo 1 > /mnt/userdata/srv/.web_seeded
+    sync
+    echo "web seeded: web=$(ls /mnt/userdata/srv/web | tr '\n' ' ') pkg=$(ls /mnt/userdata/plugins | tr '\n' ' ')"
+else
+    echo "web seed skipped (already seeded or /usr/share/web missing)"
+fi
+
+# --- vendor misc device (some vendor libs open it) ---
+[ -e /dev/myioctl ] || mknod /dev/myioctl c 222 0 2>/dev/null
+
+# --- basic system files in /tmp ---
+hostname r1869y
+: > /tmp/resolv.conf
+: > /tmp/run/udhcpd.leases
+
+# --- composite USB gadget: RNDIS + mass storage (persistent U disk) + ADB ---
+# TRIAL_NO_USB=1 is only for chroot trial on stock system (keeps stock USB setup).
+if [ "${TRIAL_NO_USB:-0}" = "1" ]; then
+    echo "TRIAL_NO_USB=1: skipping USB gadget and usblan0 configuration"
+else
+    if [ -x /etc/init.d/usb-gadget ]; then
+        /etc/init.d/usb-gadget
+    else
+        echo "WARN: /etc/init.d/usb-gadget missing"
+    fi
+
+    # --- RNDIS (usblan0) -> bridge br0 @ 10.11.11.1/24 (same gateway IP as BootLoader/recovery) ---
+    i=0
+    while [ $i -lt 25 ]; do
+        if [ -d /sys/class/net/usblan0 ] && ifconfig usblan0 up 2>/dev/null; then
+            break
+        fi
+        sleep 1
+        i=$(expr $i + 1)
+    done
+    if [ -d /sys/class/net/usblan0 ] && ifconfig usblan0 2>/dev/null | grep -q 'UP'; then
+        ifconfig br0 down 2>/dev/null
+        brctl delbr br0 2>/dev/null
+        brctl addbr br0
+        brctl setfd br0 0.1
+        ifconfig br0 up
+        echo 1 > /proc/sys/net/ipv4/conf/br0/arp_notify
+        ifconfig usblan0 0.0.0.0 up
+        brctl addif br0 usblan0
+        ifconfig br0 10.11.11.1 netmask 255.255.255.0 up
+        echo "br0 up: $(ifconfig br0 | grep 'inet addr')  ports: $(brctl show | grep usblan0)"
+    else
+        echo "WARN: usblan0 did not come up"
+    fi
+fi
+
+echo "=== boot done $(cat /proc/uptime) ==="
+
+# --- wake kernel SysEntry thread (stock /etc/rc early boot) ---
+# 内核 sysentry sysctl 处理函数 0xc005d6c0 在写入首字符为 '1' 时 up(&c0602f14)；
+# 一直阻塞在 down_interruptible() 的 ZTEMainThread (0xc0244cc8) 被唤醒后进入
+# SysEntry (0xc0244db8)，末尾 0xc0245274 调 run_init2() 注册 zx_soft_wdt
+# （misc minor 49 + zx_wdt_thread）。不触发则无 soft wdt，~76s 硬件看门狗复位。
+# 注意：仅在 imagefs/nvrofs 都挂载成功时触发，避免 NV_Init 断言挂死。
+if [ "$IMG_OK" = "1" ] && [ "$NV_OK" = "1" ]; then
+    echo 1 > /proc/sys/kernel/sysentry
+    echo "sysentry triggered"
+else
+    echo "WARN: skip sysentry trigger (img=$IMG_OK nv=$NV_OK)"
+fi
+exit 0

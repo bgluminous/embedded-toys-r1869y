@@ -1,0 +1,152 @@
+# R1869Y 插件包格式（`.xil` / `XIL1869Y`）与插件开发规范
+
+`.xil` 是本项目使用的包扩展名；由于其他项目也使用 `.xil`，R1869Y 的包在文件头魔数和清单中都显式标识系统：魔数 `XIL1869Y`，清单必须 `system=R1869Y`，否则设备直接拒绝。
+
+每个插件在设备本地磁盘上由一个 `.xil` 包 + 同名 `.cfg` 配置文件组成（如 `/mnt/userdata/plugins/wifi.xil` + `wifi.cfg`）；插件 ID 与包文件名统一使用小写。USB 只保留 `rndis,adb`，不再挂载 U 盘 mass_storage，插件源全部为设备本地。启用时 `.xil` 解包并**内存解压**到 `/tmp/plugins/<id>/`，同名 `.cfg` 也快照到内存；之后磁盘 `.xil`/`.cfg` 的修改不影响运行中的版本，只标记“磁盘有更新”，由 Web（“保存并重载”/“重载到最新版”）或 `ctl reload` 重新读取最新版并重启（失败回滚）。
+
+## 1. 文件格式（XIL1869Y v1）
+
+```
++----------------------------+  0
+| Header (128 bytes)         |
++----------------------------+  128
+| Manifest (UTF-8)           |  manifest_size bytes
++----------------------------+  128 + manifest_size = payload_offset
+| Stored payload             |  stored_payload_size bytes
++----------------------------+  文件末尾
+```
+
+### 1.1 文件头（128 字节，小端）
+
+| 偏移 | 大小 | 字段 | 说明 |
+|---|---|---|---|
+| 0 | 8 | `magic` | ASCII `XIL1869Y` |
+| 8 | 2 | `version` | 固定 `1` |
+| 10 | 2 | `header_size` | 固定 `128` |
+| 12 | 4 | `manifest_size` | 清单字节数，`1..16384` |
+| 16 | 4 | `file_count` | 文件数 `1..64`，与清单 `file=` 行数一致 |
+| 20 | 4 | `flags` | bit0=1 表示存储 payload 为 **raw DEFLATE**；bit1..31 必须为 0 |
+| 24 | 8 | `payload_offset` | 必须等于 `128 + manifest_size` |
+| 32 | 8 | `payload_size` | **解压后**所有文件大小之和（未压缩长度），≤2,097,152 |
+| 40 | 32 | `manifest_sha256` | 清单字节 SHA-256 |
+| 72 | 32 | `payload_sha256` | **未压缩** payload（文件按顺序拼接）的 SHA-256 |
+| 104 | 8 | `stored_payload_size` | 文件中实际存储的 payload 字节数；`flags=0` 时必须为 0（此时等于 `payload_size`）；`flags bit0=1` 时必须 `1..2,097,152` |
+| 112 | 16 | `reserved` | 必须全 0 |
+
+- `flags=0`（未压缩）：文件总长度 = `128 + manifest_size + payload_size`。
+- `flags bit0=1`（压缩）：文件总长度 = `128 + manifest_size + stored_payload_size`；`stored_payload_size` 为 raw DEFLATE（RFC1951，无 zlib/gzip 头）字节数；解压必须恰好得到 `payload_size` 字节并消耗全部 `stored_payload_size` 字节。
+- 包文件总大小上限 2 MiB；解压后 payload 上限 2 MiB；清单最大 16 KiB；≤64 个文件；配置文件默认模板最大 128 KiB。
+
+### 1.2 清单（Manifest）
+
+UTF-8 文本，LF 换行，`key=value`；空行与 `#`/`;` 注释忽略；未知键忽略。
+
+| 键 | 必填 | 说明 |
+|---|---|---|
+| `format` | 是 | 固定 `1` |
+| `system` | 是 | 固定 `R1869Y`；缺少/不符即拒绝 |
+| `id` | 是 | 插件 ID：`[A-Za-z0-9_-]{1,20}` |
+| `name` | 否 | 显示名，≤23 字节，默认同 `id` |
+| `version` | 否 | 版本字符串，≤31 字节，默认 `0` |
+| `entry` | 是 | 入口文件相对路径，必须在 `file=` 中且可执行（0755） |
+| `autostart` | 否 | `1`（默认）或 `0/false/no/off` |
+| `health_port` | 否 | 可选健康检查 TCP 端口 1..65535，0/缺省仅进程存活检查 |
+| `cfg` | 否 | `1` 表示插件需要同名 `.cfg` 配置文件（默认 0） |
+| `cfg_default` | 否 | 包内默认配置模板相对路径（需 `cfg=1` 且在 `file=` 中） |
+| `file` | 是（1..64 行） | `file=<path>,<mode>,<size>,<sha256>` |
+
+约束：`path` 相对、≤63 字节、≤4 段，禁止 `/` 开头、`\`、`,`、控制字符、`.`/`..` 路径段与 `PLUGIN.CFG`；`mode` 仅 `0644`/`0755`；`size` 之和必须等于文件头 `payload_size`；`sha256` 为 64 位小写十六进制；同一路径（大小写不敏感）不得重复。
+
+示例：
+```
+format=1
+system=R1869Y
+id=ssh
+name=ssh
+version=1
+entry=run.sh
+autostart=1
+health_port=0
+cfg=1
+cfg_default=default.cfg
+file=default.cfg,0644,32,<sha256>
+file=dropbear,0755,454440,<sha256>
+file=run.sh,0755,133,<sha256>
+```
+
+## 2. 存放、加载与更新
+
+### 2.1 存放
+
+- **唯一存放位置（本地包）**：`/mnt/userdata/plugins/<名字>.xil` + 同名 `<名字>.cfg`（Web 上传固定 `<ID>.xil`，保留已有 `<ID>.cfg`；同一 ID 多包取版本较高/修改时间较新者）。
+- **旧格式本地目录 `/mnt/userdata/srv/plugins/<ID>/PLUGIN.CFG` 兼容已移除**；`/mnt/userdata/srv/packages` 不再使用；`boot` 启动时清理空的遗留 `srv/plugins`。
+- **不再有 U 盘插件源**：USB 复合设备仅 `rndis,adb`，`plugin-mgr` 已禁用 U 盘扫描，也不再向 FAT 写入 `.cfg`；旧的 U 盘模板/写入器代码仅作 legacy 保留。
+
+### 2.2 启用/加载到内存
+
+1. 校验头、清单 SHA-256、清单字段；若 `flags bit0=1` 用内置 `puff` 将 raw DEFLATE payload 解压到内存缓冲区，校验长度；校验整体与每个文件的 SHA-256（按文件元数据签名缓存，未变化不重复解压校验）。
+2. 配置文件：`cfg=1` 或同名 `.cfg` 存在时：
+   - 读取本地 `/mnt/userdata/plugins/<名字>.cfg`；缺失且 `cfg=1` 时自动创建默认 `<名字>.cfg`：优先复制包内 `cfg_default` 模板，否则写入 `# R1869Y plugin <ID> default configuration`。
+   - 将 `.cfg` 快照到内存 `/tmp/plugins/<id>/<名字>.cfg`，运行进程只读快照；本地磁盘 `.cfg` 保留供 Web 读取/保存。
+3. 解包到 `/tmp/plugins/<id>/`（tmpfs；旧版本轮换到 `/tmp/plugins/.old/<id>`），生成兼容 `PLUGIN.CFG`，并记录包内文件列表（供 Web 详情目录树显示，不含生成的 `PLUGIN.CFG` 与 cfg 快照）。
+4. 启动进程环境（舞台仍为内存 tmpfs；每个插件有独立 cache/临时目录 `/mnt/userdata/cache/<id>`，配额 128 KiB；不设置 `PLUGIN_DATA`/`PLUGIN_DATA_USB`）：
+   - `PLUGIN_DIR=/tmp/plugins/<id>`（stage 在 tmpfs，重启清空）；
+   - `PLUGIN_CFG=/tmp/plugins/<ID>/<名字>.cfg`（cfg 快照）；
+   - `PLUGIN_CFG_DISK=/mnt/userdata/plugins/<名字>.cfg`（本地包才有）；
+   - `PLUGIN_CACHE`/`PLUGIN_TMPDIR`/`TMPDIR`/`TMP`/`TEMP`=`/mnt/userdata/cache/<id>`（启用/启动时创建；`plugin-mgr` 约每 1 秒检查目录递归总大小，超过 128 KiB 按 mtime 删除最旧文件直至 ≤128 KiB 并记日志；卸载/移除插件时删除 cache 目录）；
+   - 运行内存不设固定 128 KiB 上限，按插件自身设计使用。
+5. 启动后 5 秒试用（更新或设置 `health_port` 时）：期间退出或端口探测失败自动回滚旧暂存/旧包元数据并记录失败签名，不循环重试。
+6. 磁盘后续变化（替换 `.xil`、修改/删除/新增 `.cfg`，包括通过 Web 保存 `.cfg`）只置 `has_update=true`，不替换内存版本；`has_update` 时 Web 显示“磁盘有更新”。
+
+### 2.3 重载（重启到磁盘最新版）
+
+- `plugin-mgr ctl reload <ID>` 或 Web `POST /api/action`（`action=reload&id=`）：重新解析磁盘最高优先级候选、解压/解包、快照新 cfg、重启并进入 5 秒试用；失败自动回滚旧版并保持 `has_update`。
+- `restart` 只重启当前内存快照；`start` 使用当前内存快照；禁用后 `enable` 若 `has_update` 会自动先重载最新版。
+- **Web 配置管理**：`GET /api/config?id=` 调用 `plugin-mgr ctl GETCFG <id>` 读取本地 `<id>.cfg`（返回 `content`/`size`/`file`/`path`/`has_update`）；`POST /api/config?id=` 将原始 cfg 文本（≤8 KiB）写入 `/mnt/userdata/plugins/.cfg.incoming.tmp`，再调用 `ctl SETCFG <id>` 原子替换本地 `<id>.cfg`，保存只置 `has_update=true`；随后 `POST /api/action action=reload&id=` 使新配置生效。`GETCFG/SETCFG` 只对本地包且 `cfg=1` 的插件开放。
+- **Web 上传**：`POST /api/upload` 原始 `.xil`（≤2 MiB）流式写 `/mnt/userdata/plugins/.incoming.tmp`，`ctl install` 完整校验（含解压校验）后原子写 `<ID>.xil` 并扫描；未加载→直接启用 `pending=false`；已加载→返回 `pending=true` 与当前 `loaded_version`，等待用户重载。
+- **卸载**：`ctl uninstall <ID>` 删除本地 `/mnt/userdata/plugins/<ID>.xil` + 同名 `.cfg`，并删除 `/mnt/userdata/cache/<ID>`；插件运行内存/暂存不保留。
+
+## 3. 插件缓存与临时目录（cache 128 KiB 配额 + 可按需使用内存）
+
+- 每个插件有独立临时/缓存目录 `/mnt/userdata/cache/<id>`（`/cache/<id>` 同路径），通过 `TMPDIR`/`PLUGIN_CACHE`/`PLUGIN_TMPDIR` 暴露；目录在启用/启动时自动创建（用户手动删除后重启插件会重建），卸载/移除插件时自动删除。
+- 配额 **128 KiB/插件**：`plugin-mgr` 约每 1 秒递归统计 cache 目录，超过 128 KiB 时按 mtime 从旧到新删除普通文件，直到总量 ≤128 KiB，并写日志 `plugin <id>: cache quota 128 KiB exceeded (...)`；不递归跟踪符号链接，不统计目录本身；这是软性强制清理（瞬间超限仍可能短暂存在，插件应主动控制体积）。
+- 运行内存：插件可按自身设计使用内存（例如 SSH/ADB/Web 当前 RSS 均超过 128 KiB），128 KiB 限制仅针对 cache 目录占用，不是内存硬上限；纯内存临时文件仍可用 `/tmp` tmpfs 或 `$PLUGIN_DIR`，重启不保留。
+- U 盘 mass_storage 已取消，设备端 FAT 写入器（`fatw_*`）不再参与插件加载/配置写回，仅保留 `fatw rootwrite` 调试命令与兼容代码。
+- 插件标准输出/错误日志由 plugin-mgr 管理在 `/tmp/log/plugin-<ID>.log`（Web 日志面板查看），位于内存，重启清空。
+
+## 4. 插件开发规范
+
+1. 源码目录包含运行文件与 `PLUGIN.CFG`（`name/version/entry/autostart/health_port`，可选 `cfg`/`cfg_default`/`sha256=`）。
+2. `entry` 必须为可执行入口（建议 `run.sh`）；用 `D=$(dirname "$0")` 或 `$PLUGIN_DIR` 定位包内文件。
+3. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 124 B `default.cfg`）。
+4. 插件临时/缓存文件优先写 `$TMPDIR`（即 `$PLUGIN_CACHE`=`/mnt/userdata/cache/<id>`），单插件总量应 ≤128 KiB（超限会被 plugin-mgr 删最旧文件）；运行时 pid/socket 等短生命周期文件可放 `/tmp` 或 `/tmp/run`（重启清空）；不要依赖重启后保留内存文件。当前 SSH 的 `dropbear.pid` 使用 `/tmp/run/dropbear.pid`，WiFi 读取快照 `/tmp/plugins/wifi/wifi.cfg` 并生成 `/tmp/wifi/wpa_supplicant.conf`。
+5. 版本递增便于多包选择；同 ID 新包替换后签名变化即触发 `has_update`。
+6. 用 `tools/xil_pack.py` 打包（默认压缩），用设备 `plugin-mgr pkg verify|unpack <file.xil>` 离线自检。
+
+## 5. PC 工具与设备命令
+
+```powershell
+python tools\xil_pack.py pack plugins\SSH -o ssh.xil
+python tools\xil_pack.py pack .\myplugin --cfg --cfg-default default.cfg --version 2 -o myplugin.xil
+python tools\xil_pack.py pack .\myplugin --no-compress -o myplugin-raw.xil
+python tools\xil_pack.py verify|inspect|unpack|list ...
+```
+
+ADB 包内 `LIB/libnvram.so` 为 `tools/build/src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B），不依赖缺失的原厂 NV 服务，避免 vendor `adbd` 启动阻塞导致 `offline`。
+
+插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil`）；ID 匹配与状态查询不区分大小写。
+
+`tools/build/make_plugin_packages.py` 生成 `plugins/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前：wifi **456,223** / ssh 240,653 / adb 51,647 / web **46,649** B，均压缩；`wifi` 包内含 `default.cfg` 124 B 与 `wifi-manage` 52,048 B，清单 `cfg=1`/`cfg_default=default.cfg`；`web` 包内含 `webd` 84,340 B 与 `run.sh`，其中 webd 提供插件设置、文件管理、文件夹大小与目录占用 API）。
+
+```sh
+/usr/sbin/plugin-mgr ctl list
+/usr/sbin/plugin-mgr ctl install /tmp/ssh.xil
+/usr/sbin/plugin-mgr ctl reload ssh
+/usr/sbin/plugin-mgr ctl scan
+/usr/sbin/plugin-mgr ctl uninstall ssh
+/usr/sbin/plugin-mgr pkg verify /tmp/ssh.xil
+/usr/sbin/plugin-mgr pkg unpack /tmp/ssh.xil /tmp/ssh-out
+/usr/sbin/plugin-mgr fatw rootwrite IMG NAME LOCALFILE   # legacy 调试，不参与插件加载
+```
+
+Web 控制台：`http://10.11.11.1/`（端口 80）；插件列表操作列齿轮“插件设置”（仅本地 cfg 插件显示，当前为 wifi）或详情 → “插件设置”读取/保存 `/mnt/userdata/plugins/<id>.cfg`（`wifi` 为 SSID/密码/加密方式/隐藏 SSID 表单，其他插件为文本编辑），支持保存与保存并重载；顶部“文件管理”选单根 `/mnt/userdata`、默认进入 `/mnt/userdata/plugins`，可浏览 `cache`/`etc_rw`/`plugins`/`srv`/`var`，支持上传（≤2 MiB）/下载/新建文件夹/重命名/递归删除/文本编辑（≤64 KiB），顶部两条图（整分区使用率 + 当前目录占用组合，悬停高亮固定浮层且不改布局），文件夹行可点计算器递归统计大小；后端通过 `/api/files`、`/api/file`、`/api/files/op`、`/api/files/size`、`/api/files/usage` 限制范围并防路径穿越。

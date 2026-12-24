@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>R1869Y 资源占用 · v10</title>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--line:#dce2ea;--txt:#17212f;--muted:#667085;--dim:#98a2b3;
+--blue:#3b82f6;--cyan:#06b6d4;--green:#10b981;--amber:#f59e0b;--violet:#8b5cf6;--red:#ef4444;--slate:#64748b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;line-height:1.45;font-size:13.5px}
+.wrap{max-width:1120px;margin:0 auto;padding:24px 20px 42px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 12px;margin-bottom:14px}
+h1{font-size:23px;margin:0;letter-spacing:.2px}
+.tag{font-size:11.5px;color:var(--muted);background:#fff;border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+h2{font-size:15px;margin:24px 0 9px;display:flex;align-items:center;gap:8px}
+h2 i{font-style:normal;width:21px;height:21px;border-radius:6px;background:#e6edf7;color:#31507a;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:11px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:12px 15px}
+.kpi .k{font-size:11.5px;color:var(--muted)}
+.kpi .v{font-size:22px;font-weight:750;margin-top:1px;white-space:nowrap}
+.kpi .v small{font-size:11.5px;font-weight:500;color:var(--muted)}
+.kpi .d{font-size:11.5px;color:var(--muted);margin-top:4px}
+.kpi.red{border-top:3px solid var(--red)} .kpi.blue{border-top:3px solid var(--blue)}
+.kpi.green{border-top:3px solid var(--green)} .kpi.cyan{border-top:3px solid var(--cyan)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:14px 16px;margin-top:10px}
+.bar{display:flex;height:30px;border-radius:7px;overflow:hidden;background:#eef1f5;border:1px solid var(--line)}
+.bar>div{display:flex;align-items:center;justify-content:center;color:#fff;font-size:10.5px;font-weight:600;white-space:nowrap;overflow:hidden;min-width:0}
+.bar.tall{height:36px;font-size:11px}
+.b-zl{background:#64748b}.b-nv{background:#06b6d4}.b-ub{background:#8b5cf6}.b-im{background:#3b82f6}.b-ro{background:#10b981}.b-ud{background:#f59e0b}
+.b-ff{background:#e4e9f0}.b-cpuap{background:#3b82f6}.b-cpuphy{background:#06b6d4}.b-nvr{background:#8b5cf6}.b-other{background:#94a3b8}
+.legend{display:flex;flex-wrap:wrap;gap:5px 13px;font-size:11.5px;color:var(--muted);margin-top:6px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+.tscroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.3px;margin-top:10px;min-width:640px}
+th,td{padding:6px 7px;border-bottom:1px solid #edf0f4;text-align:left;white-space:nowrap}
+th{font-size:11px;color:var(--muted);font-weight:600}
+td.num,th.num{text-align:right;font-family:Consolas,Menlo,monospace}
+tr:last-child td{border-bottom:0}
+.meter{width:100%;height:8px;border-radius:4px;background:#eef1f5;overflow:hidden;min-width:70px}
+.meter span{display:block;height:100%;border-radius:4px}
+.grid{display:grid;grid-template-columns:repeat(32,minmax(5px,1fr));gap:2.5px;margin-top:9px}
+.blk{aspect-ratio:1;border-radius:2.5px;background:#e7ecf2}
+.blk.on.zl{background:#64748b}.blk.on.nv{background:#06b6d4}.blk.on.ub{background:#8b5cf6}.blk.on.im{background:#3b82f6}.blk.on.ro{background:#10b981}.blk.on.ud{background:#f59e0b}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.comp{background:#fbfcfd;border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-width:0}
+.comp h3{margin:0 0 6px;font-size:12.6px;display:flex;justify-content:space-between;gap:8px}
+.comp h3 span{font-weight:500;color:var(--muted);font-size:11.5px;white-space:nowrap}
+.comp .bar{height:18px;font-size:10px;border-radius:5px}
+.comp .chips{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:11.5px;color:#475467;margin-top:6px}
+.comp .chips b{font-weight:600;color:#1d2939}
+.pill{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;line-height:1.5}
+.pill.bad{background:#feeceb;color:#a41d12}
+.pill.ok{background:#e8f8f1;color:#087a54}
+.pill.info{background:#eaf1ff;color:#1d4ed8}
+.checktop{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:center}
+.checktop .big{font-size:17px;font-weight:750}
+.note{font-size:11.5px;color:var(--muted);margin-top:8px}
+.concl{margin-top:10px;font-size:12.3px;color:#344054}
+.concl li{margin:4px 0}
+.concl b{color:var(--txt)}
+code{font-family:Consolas,Menlo,monospace;font-size:.94em;background:#f1f4f8;border-radius:4px;padding:1px 4px}
+footer{margin-top:22px;color:var(--dim);font-size:11.5px;text-align:center}
+@media(max-width:860px){.kpis{grid-template-columns:1fr 1fr}.cols2{grid-template-columns:1fr}}
+@media(max-width:480px){.kpis{grid-template-columns:1fr}.wrap{padding:14px 12px 30px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>R1869Y 资源占用 · v10</h1>
+  <span class="tag">8 MiB SPI NOR</span>
+  <span class="tag">6 个分区 · 连续占满 8 MiB</span>
+  <span class="tag">32 KiB 块粒度</span>
+  <span class="tag">mtd4 576K / 18 块</span>
+  <span class="tag">mtd5 3488K / 109 块</span>
+  <span class="tag">2026-12-24</span>
+</header>
+
+<div class="kpis">
+  <div class="kpi green"><div class="k">Flash 实际占用</div><div class="v">5.48 <small>MiB · 68.5%</small></div><div class="d">已用 5,749,222 B · 余 2.52 MiB（31.5%，含各分区尾部 0xFF 与 userdata 可用空间）</div></div>
+  <div class="kpi cyan"><div class="k">固定分区尾部 0xFF</div><div class="v">93.5 <small>KiB</small></div><div class="d">95,770 B（mtd0–mtd4）；每处均不足 1 个 32 KiB 块（mtd0/mtd1 为单块分区）</div></div>
+  <div class="kpi blue"><div class="k">userdata 可用</div><div class="v">2,484 <small>KiB · 71.2%</small></div><div class="d">已用 1004 KiB / 3488 KiB（28.8%，设备最终态快照，JFFS2 实时 1004–1012 KiB 波动）</div></div>
+  <div class="kpi red"><div class="k">可整块回收</div><div class="v">0 <small>块 · 0 B</small></div><div class="d">按 32 KiB 块边界：mtd0/mtd1 已最小，mtd2–mtd4 当前镜像无法直接减 1 块</div></div>
+</div>
+
+<h2><i>1</i>Flash 布局与各分区组成</h2>
+<div class="card">
+  <div class="bar tall">
+    <div class="b-zl" style="width:.39%" title="zloader 32K"></div>
+    <div class="b-nv" style="width:.39%" title="nvrofs 32K SquashFS"></div>
+    <div class="b-ub" style="width:1.95%" title="uboot 160K"></div>
+    <div class="b-im" style="width:47.65625%" title="imagefs 3904K">imagefs · 3,904 KiB</div>
+    <div class="b-ro" style="width:7.03125%" title="rootfs 576K / 18 块">rootfs 576K</div>
+    <div class="b-ud" style="width:42.578125%" title="userdata 3488K / 109 块 @0x498000">userdata · 3,488 KiB</div>
+  </div>
+  <div class="legend">
+    <span><i class="dot b-zl"></i>zloader 32K</span>
+    <span><i class="dot b-nv"></i>nvrofs 32K SquashFS</span>
+    <span><i class="dot b-ub"></i>uboot 160K</span>
+    <span><i class="dot b-im"></i>imagefs 3904K</span>
+    <span><i class="dot b-ro"></i>rootfs 576K（18 块）</span>
+    <span><i class="dot b-ud"></i>userdata 3488K（109 块 @0x498000）</span>
+  </div>
+  <div class="tscroll">
+  <table>
+    <thead><tr><th>分区</th><th class="num">起始</th><th class="num">大小</th><th>占用</th><th class="num">已用（内容末尾）</th><th class="num">尾部余量</th></tr></thead>
+    <tbody>
+      <tr><td>mtd0 zloader</td><td class="num">0x000000</td><td class="num">32K · 1 块</td><td><div class="meter"><span class="b-zl" style="width:37.5%"></span></div></td><td class="num">12,288 B</td><td class="num">20,480 B</td></tr>
+      <tr><td>mtd1 nvrofs · SquashFS</td><td class="num">0x008000</td><td class="num">32K · 1 块</td><td><div class="meter"><span class="b-nv" style="width:37.5%"></span></div></td><td class="num">12,288 B</td><td class="num">20,480 B</td></tr>
+      <tr><td>mtd2 uboot · stock</td><td class="num">0x010000</td><td class="num">160K · 5 块</td><td><div class="meter"><span class="b-ub" style="width:91.1%"></span></div></td><td class="num">149,248 B</td><td class="num">14,592 B</td></tr>
+      <tr><td>mtd3 imagefs · JFFS2</td><td class="num">0x038000</td><td class="num">3904K · 122 块</td><td><div class="meter"><span class="b-im" style="width:99.6%"></span></div></td><td class="num">3,982,054 B</td><td class="num">15,642 B</td></tr>
+      <tr><td>mtd4 rootfs · SquashFS</td><td class="num">0x408000</td><td class="num">576K · 18 块</td><td><div class="meter"><span class="b-ro" style="width:95.8%"></span></div></td><td class="num">565,248 B</td><td class="num">24,576 B</td></tr>
+      <tr><td>mtd5 userdata · JFFS2 rw</td><td class="num">0x498000</td><td class="num">3488K · 109 块</td><td><div class="meter"><span class="b-ud" style="width:28.8%"></span></div></td><td class="num">1004 KiB*</td><td class="num">可用 2,484 KiB</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="legend"><span>实心 179 / 256 块 · 空闲 77 块 · 6 个分区连续占满 8 MiB（原 64K 间隙已并入 userdata）</span><span>* userdata 按最终态快照（<code>/mnt/userdata/plugins</code> 4 个 .xil + wifi.cfg、<code>cache/&lt;id&gt;</code> 4 个空目录、<code>/mnt/userdata/srv/web</code>、<code>/etc_rw/psnv</code>）：已用 1004 KiB / 可用 2,484 KiB（28.8%，JFFS2 实时 1004–1012 KiB 波动）</span></div>
+  <div class="note">口径：已用 = 有效内容末尾至分区起点（含内部/对齐的 0xFF 或零填充；mtd5 为设备最终态 JFFS2 已用）；尾部余量 = 分区末尾连续 0xFF（mtd5 为 JFFS2 可用空间）。</div>
+</div>
+
+<div class="cols2">
+  <div class="comp">
+    <h3>mtd0 zloader <span>32K · 使用 37.5%</span></h3>
+    <div class="bar"><div class="b-zl" style="width:22.5%;background:#475569">7,378 B</div><div class="b-ub" style="width:1.1%"></div><div class="b-ff" style="width:13.9%"></div><div class="b-zl" style="width:62.5%;background:#cbd5e1;color:#475467">0xFF 20,480 B</div></div>
+    <div class="chips"><span><b>头+代码+字符串</b> 7,378 B</span><span><b>分区表</b> 352 B</span><span><b>零填充</b> 4,558 B</span><span><b>0xFF</b> 20,480 B</span></div>
+  </div>
+  <div class="comp">
+    <h3>mtd1 nvrofs · SquashFS <span>32K · 1 块 · 使用 37.5%</span></h3>
+    <div class="bar"><div class="b-nv" style="width:37.5%">SquashFS 12,288 B</div><div class="b-ff" style="width:62.5%;color:#475467">0xFF 20,480 B</div></div>
+    <div class="chips"><span><b>nvroall.bin</b> 1.5 MiB 逻辑 · 0xFF 76.4% / 0x00 20.8% / 数据 43,908 B</span><span><b>nvrowall.bin</b> 32K 全 0xFF</span><span><b>nvroc0wall.bin</b> 4K · 10 B 数据</span><span><b>SquashFS bytes_used</b> 10,693 B（镜像对齐至 12,288 B）</span></div>
+  </div>
+  <div class="comp">
+    <h3>mtd2 uboot <span>160K · 使用 91.1%</span></h3>
+    <div class="bar"><div class="b-ub" style="width:91.1%">stock U-Boot 149,248 B</div><div class="b-ff" style="width:8.9%;color:#475467">14,592 B</div></div>
+    <div class="chips"><span><b>原厂 stock U-Boot</b> 专有封装镜像，未改内容；有效内容 0x0–0x246FF（149,248 B，其中非 0xFF 148,410 B）</span><span><b>尾部 0xFF</b> 14,592 B（&lt; 1 个 32K 块）</span></div>
+  </div>
+  <div class="comp">
+    <h3>mtd3 imagefs <span>3904K · JFFS2 · 122 块 · 使用 99.6%</span></h3>
+    <div class="bar"><div class="b-cpuap" style="width:70.5%">cpuap 70.5%</div><div class="b-cpuphy" style="width:20.6%">cpuphy 20.6%</div><div class="b-nvr" style="width:8.1%">nvr 8.1%</div><div class="b-other" style="width:.8%"></div></div>
+    <div class="chips"><span><b>cpuap</b> 2,974,528 B · 22 文件</span><span><b>cpuphy</b> 868,845 B · 9 文件</span><span><b>nvr*</b> 340,988 B · 3 文件</span><span><b>evb_cpurpm</b> 32,668 B</span><span><b>flags</b> 1,056 B</span><span><b>节点</b> 1,170（981 合并 + 189 原厂 LZMA）· 头开销 79.6 KB（原 149 KB）</span><span><b>尾部 0xFF</b> 15,642 B（&lt; 1 块）</span></div>
+  </div>
+  <div class="comp">
+    <h3>mtd4 rootfs · SquashFS <span>576K · 18 块 · 使用 95.8%（v10 最终）</span></h3>
+    <div class="bar"><div class="b-ro" style="width:95.8%">SquashFS 552.0 KiB</div><div class="b-ff" style="width:4.2%;color:#475467">24K</div></div>
+    <div class="chips"><span><b>plugin-mgr</b> 106,904 B</span><span><b>web.xil</b> 46,649 B（含 webd 84,340 B）</span><span><b>新版 Web 控制台页</b> 66,286 B（app.js 41,149 + index.html 5,299 + style.css 19,838；双环图 + 操作列设置 + 文件管理 + 动态块数）</span><span><b>libuClibc</b> 259,680 B</span><span><b>busybox</b> 240,120 B</span><span><b>AIC 固件</b> 186,732 B</span><span><b>init</b> 38,448 B</span><span><b>mtdflash/swapon</b> 50,776 B</span><span><b>其他</b> ~12 KB</span><span><b>0xFF 余量</b> 24 KiB（0.75 块）</span></div>
+  </div>
+  <div class="comp">
+    <h3>mtd5 userdata · JFFS2 rw <span>3488K · 109 块 · 28.8%（@0x498000）</span></h3>
+    <div class="bar"><div class="b-ud" style="width:28.8%">已用 1004 KiB</div><div class="b-ff" style="width:71.2%;color:#475467">可用 2,484 KiB（71.2%）</div></div>
+    <div class="chips"><span><b>@0x498000 · 3488K / 109 块</b> 原 64K 间隙已并入，分区连续占满 8 MiB</span><span><b>/mnt/userdata/plugins</b> ssh.xil 240,653 + adb.xil 51,647 + wifi.xil 456,223 + web.xil 46,649 + wifi.cfg 124 B（本地包）</span><span><b>/mnt/userdata/cache/&lt;id&gt;</b> 4 个空目录（每插件 128 KiB 配额）</span><span><b>/etc_rw/psnv</b> rw_work + rw_backup 2×160,544 B</span><span><b>/mnt/userdata/srv/web</b> 控制台 66,286 B（可改）</span><span><b>var</b> 空目录</span></div>
+  </div>
+</div>
+
+<h2><i>2</i>空间回收检查（能否移给 userdata）</h2>
+<div class="card">
+  <div class="checktop">
+    <div><span style="color:var(--muted)">固定分区尾部 0xFF 合计</span> <span class="big">95,770 B = 93.5 KiB</span> <span style="color:var(--muted)">（mtd0–mtd4，均 &lt; 1 个 32 KiB 块）</span></div>
+    <div><span style="color:var(--muted)">当前可整块移入 userdata</span> <span class="pill bad">0 块 · 0 B</span></div>
+  </div>
+  <div class="tscroll">
+  <table>
+    <thead><tr><th>分区</th><th class="num">块数</th><th class="num">内容末尾 / 已用</th><th class="num">尾部 0xFF / 可用</th><th class="num">减 1 块后容量</th><th>检查结果</th></tr></thead>
+    <tbody>
+      <tr><td>mtd0 zloader</td><td class="num">1</td><td class="num">0x3000 · 12,288 B</td><td class="num">20,480 B</td><td class="num">—（最小 1 块）</td><td><span class="pill bad">不可减</span></td></tr>
+      <tr><td>mtd1 nvrofs</td><td class="num">1</td><td class="num">0x3000 · 12,288 B</td><td class="num">20,480 B</td><td class="num">—（最小 1 块）</td><td><span class="pill bad">不可减</span></td></tr>
+      <tr><td>mtd2 uboot</td><td class="num">5</td><td class="num">0x24700 · 149,248 B</td><td class="num">14,592 B</td><td class="num">4 块 = 128K = 131,072 B · 差 18,176 B</td><td><span class="pill bad">不可减</span></td></tr>
+      <tr><td>mtd3 imagefs</td><td class="num">122</td><td class="num">0x3CC2E6 · 3,982,054 B</td><td class="num">15,642 B</td><td class="num">121 块 = 3872K = 3,964,928 B · 末尾块占 17,126 B</td><td><span class="pill bad">不可直接减</span></td></tr>
+      <tr><td>mtd4 rootfs</td><td class="num">18</td><td class="num">0x8A000 · 565,248 B（552.0 KiB）</td><td class="num">24,576 B（24 KiB）</td><td class="num">17 块 = 544K = 557,056 B · 差 8,192 B</td><td><span class="pill bad">不可直接减</span></td></tr>
+      <tr><td>mtd5 userdata</td><td class="num">109</td><td class="num">已用 1004 KiB*（快照）</td><td class="num">可用 2,484 KiB（71.2%）</td><td class="num">—</td><td><span class="pill ok">目标分区，自有空闲 2,484 KiB</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <ul class="concl">
+    <li><b>结论：现有 v10 镜像中，除 userdata 自身的 2,484 KiB 空闲外，没有可直接整块移入 userdata 的空间。</b>固定分区尾部 0xFF 合计 95,770 B（93.5 KiB），逐分区看都不足 1 个 32 KiB 块：mtd0/mtd1 本身已是 1 块最小分区；mtd2 减至 4 块（131,072 B）比有效内容 149,248 B 少 18,176 B；mtd3 末尾块仍含 17,126 B 内容；mtd4 减至 17 块（557,056 B）比 SquashFS 镜像 565,248 B 少 8,192 B。</li>
+    <li><b>若要腾出 1 块（32 KiB）给 userdata，必须先改小某个固定分区：</b>mtd2 为原厂 stock U-Boot（受 zloader 验签保护），不能直接改小；mtd3 需搬移/重打包到 121 块，但缩后物理空闲仅 10,920 B（约 10.7 KiB），JFFS2 无 GC 周转余量，风险高；mtd4 SquashFS 当前 552.0 KiB，需重压缩到 ≤544 KiB（至少再省 8,192 B）并重验启动；mtd0/mtd1 无法只靠尾部余量回收。</li>
+    <li>userdata 当前 3488K / 109 块 @0x498000，已用 1004 KiB（28.8%），自身可用 2,484 KiB（71.2%）。若后续要扩容 userdata，需同步修改 mtd0 分区表并迁移数据，属于写 Flash 操作；本次未执行任何 Flash 修改。</li>
+  </ul>
+  <div class="note">* userdata 按设备最终态快照统计（JFFS2 实时 1004–1012 KiB 波动）；mtd0–mtd4 按 v10 离线镜像逐字节统计；块粒度 32 KiB（JFFS2 擦除块 / 分区表 0x8000 步进，分区起点/大小须 0x8000 对齐）。mtd3 镜像物理 0xFF 共 43,688 B（42.7 KiB，其中末尾连续 15,642 B，其余 28,046 B 分散在块内/块尾），JFFS2 需保留 GC 周转空闲，不能直接视为可回收；其“已用 3,982,054 B”按最后非 0xFF 字节位置计，包含这些分散 0xFF。</div>
+</div>
+
+<footer>R1869Y v10 · 单文件离线报告 · firmware/v10（mtd4 576K/18 块 + mtd5 3488K/109 块 @0x498000，分区连续占满 8 MiB，整片 MD5 fa4d9f95…）+ 设备运行快照（userdata 已用 1004 KiB / 28.8%）；本页仅保留 Flash 分区布局与空间回收检查</footer>
+</div>
+<script>
+(function(){
+  var parts=[['zl',1,1],['nv',1,1],['ub',5,5],['im',122,122],['ro',18,18],['ud',32,109]];
+  var g=document.getElementById('grid'), h='';
+  parts.forEach(function(p){ for(var i=0;i<p[2];i++) h+='<span class="blk '+(i<p[1]?'on ':'')+p[0]+'"></span>'; });
+  g.innerHTML=h;
+})();
+</script>
+</body>
+</html>

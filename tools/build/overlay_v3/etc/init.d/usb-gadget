@@ -1,0 +1,30 @@
+#!/bin/sh
+# Configure the composite USB gadget for R1869Y: RNDIS (usblan0) + ADB.
+# The USB mass-storage U-disk was removed: plugins and configuration are
+# managed locally on the device through the Web console.
+G=/sys/class/android_usb/android0
+UDC_NAME=$(ls /sys/class/udc 2>/dev/null | head -n 1)
+
+log() { echo "usb-gadget: $*"; }
+
+if [ ! -d "$G" ]; then
+    log "WARN: $G not present (android_usb gadget missing)"
+    exit 0
+fi
+log "udc=$UDC_NAME gadget=$G"
+
+echo 0 > "$G/enable"
+echo 19d2 > "$G/idVendor"
+echo 0581 > "$G/idProduct"
+echo rndis,adb > "$G/functions"
+echo 1 > "$G/enable"
+
+i=0
+while [ $i -lt 10 ]; do
+    st=$(cat "$G/state" 2>/dev/null)
+    [ "$st" = "CONFIGURED" ] && break
+    sleep 1
+    i=$(expr $i + 1)
+done
+log "state=$(cat "$G/state" 2>/dev/null) functions=$(cat "$G/functions" 2>/dev/null)"
+exit 0
