@@ -40,6 +40,7 @@ const paths={
   log:'M6 18h9a2 2 0 0 0 2-2V3H5v11M8 7h6m-6 3h5M15 18a2 2 0 0 1-2-2v-2H2v2a2 2 0 0 0 2 2h2',
   settings:'M8 1.75h4l.5 2.1 2 1.2 2.2-.5 1.8 3.2-1.6 1.5v1.6l1.6 1.5-1.8 3.2-2.2-.5-2 1.2-.5 2H8l-.5-2-2-1.2-2.2.5-1.8-3.2 1.6-1.5v-1.6L1.5 7.75l1.8-3.2 2.2.5 2-1.2ZM13 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
   lock:'M5 9h10v8H5ZM7 9V6a3 3 0 0 1 6 0v3M10 12.5v1.5',
+  logout:'M8 3H4Q2 3 2 5v10q0 2 2 2h4M13 6l4 4-4 4m4-4H7',
   stop:'M5.5 4h9Q16 4 16 5.5v9q0 1.5-1.5 1.5h-9Q4 16 4 14.5v-9Q4 4 5.5 4Z',start:'M5 4q0-1.5 1.5-.6L17 10 6.5 16.6Q5 17.5 5 16Z',
   reload:'M17.5 11a7.5 7.5 0 1 1-1.4-5.4L17.5 7M17.5 2v5h-5',
   restart:'M10 2v7M5.5 5a7 7 0 1 0 9 0',
@@ -166,6 +167,12 @@ loginForm.addEventListener('submit',async e=>{
 async function logout(){
   try{await rawFetch('/api/logout',{method:'POST',cache:'no-store'})}catch(e){}
   location.reload()
+}
+function confirmLogout(){
+  popup('退出登录？','')
+  add(content,'p','退出后当前浏览器会话失效，需要重新输入管理密码登录。')
+  action('取消',closePanel)
+  action('确认退出',logout,'primary danger')
 }
 function changePassword(){
   popup('修改登录密码','')
@@ -588,7 +595,7 @@ $('help').onclick=()=>{
     '/tmp/run/plugin-mgr.sock · plugin-mgr ctl list|status|start|stop|restart|reload|enable|disable|scan|install [FILE.xil]|uninstall|log'
   ])add(content,'p',msg)
   add(content,'p','访问认证：Web 控制台与 API 需要管理密码登录（默认 r1869y，会话有效期 12 小时）；右上角锁图标或本窗口均可修改登录密码，登录状态在 web 插件重载后保持。','cfgmeta')
-  action('退出登录',logout)
+  action('退出登录',confirmLogout)
   action('修改登录密码',changePassword,'primary')
 }
 const find=id=>plugins.find(p=>p.id===id)
@@ -1471,4 +1478,5 @@ async function boot(){
   showLogin()
 }
 $('password').onclick=changePassword
+$('logout').onclick=confirmLogout
 boot()

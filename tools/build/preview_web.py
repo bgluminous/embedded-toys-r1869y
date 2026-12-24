@@ -21,7 +21,7 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"4", ssh:"1", wifi:"2", adb:"2"}
+  var pluginVersions = {web:"5", ssh:"1", wifi:"2", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":89488,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
