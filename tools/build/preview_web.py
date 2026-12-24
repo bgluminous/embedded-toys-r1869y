@@ -198,8 +198,8 @@ MOCK_JS = r"""
       var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
       if (sa === "start") { wifiScanAt = Date.now(); return reply({ ok: true }); }
       if (sa === "results") {
-        if (!wifiScanAt || Date.now() - wifiScanAt < 900) return reply({ ok: true, results: [] });
-        return reply({ ok: true, results: wifiScanResults });
+        if (!wifiScanAt || Date.now() - wifiScanAt < 900) return reply({ ok: true, scanning: true, results: [] });
+        return reply({ ok: true, scanning: false, results: wifiScanResults });
       }
       return reply({ ok: false, error: "invalid scan action" });
     }

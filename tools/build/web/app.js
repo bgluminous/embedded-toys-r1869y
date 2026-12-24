@@ -325,24 +325,23 @@ $('export').onclick=()=>download('R1869Y.json',JSON.stringify({system:sys,plugin
 
 // Keep unchanged rows mounted across polls so focus, selection and scroll survive.
 let plugins=[],filter=0,online=false,view='manage'
-const source=$('source'),channel=$('channel')
+const channel=$('channel')
 const rows=new Map()
 const group=p=>p.state=='running'?1:p.state=='disabled'?3:2
 function apply(reset=true){
   let q=search.value.trim().toLowerCase(),visible=0
   for(let p of plugins){
     let row=rows.get(p.id)
-    let hide=!!(filter&&group(p)!=filter||source.value&&source.value!=p.source||q&&!row.textContent.toLowerCase().includes(q))
+    let hide=!!(filter&&group(p)!=filter||q&&!row.textContent.toLowerCase().includes(q))
     if(row.hidden!=hide)row.hidden=hide
     if(!hide)visible++
   }
   $('empty').hidden=!!visible
   if(reset)$('viewport').scrollTop=0
-  let local=plugins.filter(p=>p.source=='local').length
-  if(view=='manage')put($('summary'),'显示 '+visible+' / '+plugins.length+'　·　本地包 '+local)
+  if(view=='manage')put($('summary'),'显示 '+visible+' / '+plugins.length+' 个插件')
   if(!visible)put($('empty'),plugins.length?'没有符合条件的插件':'未发现插件，请检查本地目录后重新扫描。')
 }
-source.onchange=search.oninput=apply
+search.oninput=apply
 tabs.forEach((b,i)=>b.onclick=()=>{
   filter=i
   tabs.forEach((n,j)=>n.setAttribute('aria-pressed',i==j))
@@ -363,9 +362,7 @@ function makeRow(p,row){
   let state=add(row,'td')
   add(state,'span')
   add(state,'small','','trial')
-  let local=p.source=='local',pkg=p.format=='package',src=add(add(row,'td'),'span',null,'src')
-  src.innerHTML=icon(pkg?'box':(local?'disk':'usb'))+((local?'本地':'U 盘')+(pkg?'包':''))
-  src.title=pkg?'插件包 '+p.pkg:'目录插件'
+  let local=p.source=='local'
   let pidCell=add(row,'td')
   add(pidCell,'span')
   add(pidCell,'small','','mem')
@@ -404,7 +401,7 @@ function render(data){
       }
       row.sig=sig
       row.plugin=p
-      let [,version,state,,pidCell,pkgCell,,fails,toggle]=row.cells
+      let [,version,state,pidCell,pkgCell,,fails,toggle]=row.cells
       let badge=state.firstChild
       version.title=p.version
       badge.className='state '+p.state
@@ -546,7 +543,7 @@ function showPlugin(id){
   pairs(add(left,'dl'),[
     ['名称',p.name||id],['版本',p.version],['状态',labels[p.state]+(p.enabled&&p.manual_stop?' · 手动停止':'')],['进程 PID',p.pid>0?p.pid:'—'],
     ['内存占用',p.mem_kb!=null?kb(p.mem_kb)+(p.procs?' · '+p.procs+' 个进程':''):'—'],
-    ['来源',local?'本地':'U 盘'],['格式',p.format=='package'?'插件包 (.xil)':'目录'],['包文件',p.pkg||'—'],
+    ['格式',p.format=='package'?'插件包 (.xil)':'目录'],['包文件',p.pkg||'—'],
     ['包大小',p.pkg_size?bytes(p.pkg_size):'—'],['压缩率',ratio],
     ['配置文件',p.cfg?p.cfg+(p.cfg_disk?'（'+p.cfg_disk+'）':'（U 盘）'):'无'],
     ['暂存目录',p.stage||'—'],['健康检查端口',p.health_port||'—'],['自动启动',p.autostart?'是':'否'],

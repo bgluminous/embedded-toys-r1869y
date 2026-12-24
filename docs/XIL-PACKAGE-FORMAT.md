@@ -138,6 +138,8 @@ ADB 包内 `LIB/libnvram.so` 为 `tools/build/src/adb_libnvram_stub.c` 编译的
 
 `tools/build/make_plugin_packages.py` 生成 `plugins/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前：wifi **468,486** / ssh 240,653 / adb 51,647 / web **47,152** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`ui.html` 14,062 B 与 `wifi-manage` 65,904 B，清单 `cfg=1`/`cfg_default=default.cfg`；`web` 包内含 `webd` 85,652 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用与通用插件 UI 代理 API）。
 
+`firmware/v10` 整片镜像的 userdata 由 `tools/build/make_userdata_jffs2.py` 生成预置 JFFS2，默认包含 `adb.xil`、`ssh.xil`、`web.xil`、`wifi.xil` 与 `wifi.cfg`，整片刷写后四个默认插件自动加载；首次启动仍由 rootfs 播种 `/mnt/userdata/srv/web` 页面与 `web.xil`。
+
 ```sh
 /usr/sbin/plugin-mgr ctl list
 /usr/sbin/plugin-mgr ctl install /tmp/ssh.xil

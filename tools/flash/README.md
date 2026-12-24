@@ -56,7 +56,7 @@ python .\flash_full.py
 # 等价于：python .\flash_full.py ..\..\firmware\v10\flash_v10_full_8MiB.bin
 ```
 
-写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并清空 userdata（不再创建 `usbdisk.img`；首启只播种 `web.xil` 与新控制台页面，`/etc_rw/psnv` 由首次启动重建）；`ssh/adb/wifi.xil` 与 `wifi.cfg` 需随后经 Web 上传或 SSH 复制到 `/mnt/userdata/plugins/`（当前设备已预置四包与 `wifi.cfg`）。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 为空白 3488K/109 块（每块 cleanmarker，`mtd5_userdata_blank_3488k.bin`，MD5 `89431c44f8144d392627af1b58e38302`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 最终整片 md5 `fa4d9f9549840fa406bcd7c2371fe945`。
+写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `b2f07d9fd81dae45f1adda983085d2c9`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 最终整片 md5 `96aa8e3666950270b95b2cc3e54c972d`（已整片刷写并冷启动验证四默认插件自动 running）。
 
 ## 仅刷 rootfs
 
@@ -67,7 +67,7 @@ python .\flash_rootfs_chunk.py
 # 等价于：python .\flash_rootfs_chunk.py ..\..\firmware\v10\mtd4_rootfs_clean_576k.bin
 ```
 
-v10 最终 rootfs 576K（md5 `17e31a9f08946f122ce48e3351b0229d`，589,824 B；SquashFS 565,248 B / 552.0 KiB / 95.8%；0xFF 余量 24 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 106,904 B、`webd` 84,340 B 封装在 `web.xil` 46,649 B 中、动态读取 mtd5 blocks 修复 32/109 块显示）已用此方式刷入并回读校验一致（`ROOTFS_VERIFY_OK`，erase 1,891 ms / write 1,622 ms），不改分区表/userdata/zloader（分区表已提前写为最终 mtd0：rootfs 576K @0x408000 + userdata 3488K/109 块 @0x498000）。脚本先 multipart `mode=erase` 再 `mode=write`，回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。注意：若设备 userdata 已有 `/mnt/userdata/srv/.web_seeded`，旧 `srv/web` 与新本地包不会被 rootfs 自动覆盖/补种，需热更新 `/mnt/userdata/srv/web` 与 `/mnt/userdata/plugins/*`（本次已手工更新 Web 三文件并把旧 `srv/packages` 迁到 `/mnt/userdata/plugins` 并清理旧 `usbdisk.img`）。
+v10 最终 rootfs 576K（md5 `aefe2f45ae35f78f546685d47e132a79`，589,824 B；SquashFS 565,248 B / 552.0 KiB / 95.8%；0xFF 余量 24 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 106,904 B、`webd` 85,652 B 封装在 `web.xil` 47,152 B 中、新面板已移除“来源”列与来源筛选）已用此方式刷入并回读校验一致（`ROOTFS_VERIFY_OK`，erase 1,891 ms / write 1,622 ms），不改分区表/userdata/zloader（分区表已提前写为最终 mtd0：rootfs 576K @0x408000 + userdata 3488K/109 块 @0x498000）。脚本先 multipart `mode=erase` 再 `mode=write`，回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。注意：若设备 userdata 已有 `/mnt/userdata/srv/.web_seeded`，旧 `srv/web` 与新本地包不会被 rootfs 自动覆盖/补种，需热更新 `/mnt/userdata/srv/web` 与 `/mnt/userdata/plugins/*`（本次已手工更新 Web 三文件并把旧 `srv/packages` 迁到 `/mnt/userdata/plugins` 并清理旧 `usbdisk.img`）。
 
 ## 回滚
 

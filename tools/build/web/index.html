@@ -32,7 +32,6 @@
         <button aria-pressed="false">未运行<b>–</b></button>
         <button aria-pressed="false">已禁用<b>–</b></button>
       </div>
-      <select id="source" aria-label="筛选插件来源"><option value="">全部来源</option><option value="local">本地包</option></select>
       <label data-i="search"><input type="search" id="search" placeholder="搜索插件" aria-label="搜索插件"></label>
       <button id="upload" class="primary" data-i="upload" aria-label="上传 .xil"><span>上传<span> .xil</span></span></button>
       <input type="file" id="file" accept=".xil" hidden>
@@ -40,7 +39,7 @@
     </div>
     <div id="viewport" tabindex="0" role="region" aria-label="插件列表">
       <table>
-        <thead><tr><th>插件名称</th><th>版本</th><th>运行状态</th><th>来源</th><th>PID / 内存</th><th>包大小</th><th>自动启动</th><th>连续失败</th><th>启用</th><th>操作</th></tr></thead>
+        <thead><tr><th>插件名称</th><th>版本</th><th>运行状态</th><th>PID / 内存</th><th>包大小</th><th>自动启动</th><th>连续失败</th><th>启用</th><th>操作</th></tr></thead>
         <tbody id="list"></tbody>
       </table>
       <div id="empty" role="status">正在读取插件…</div>

@@ -2,7 +2,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:#d5dadf;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 .wrap{width:min(1392px,95%);margin:auto}
-.flex,button,a,label,.state,.src,#stats span{display:flex;align-items:center;gap:8px}
+.flex,button,a,label,.state,#stats span{display:flex;align-items:center;gap:8px}
 button,input,select,a{color:inherit;font:inherit;border:0;background:none;padding:0}
 button,select,a{cursor:pointer;text-decoration:none;justify-content:center;border-radius:4px;transition:background .15s,color .15s,transform .15s}
 button:hover,a:hover,.name:hover strong{color:var(--mint)}
@@ -13,7 +13,7 @@ button:disabled{pointer-events:none;opacity:.35}
 .icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
 nav .icon{width:19px;height:19px}
 .stop:hover,.fops .danger:hover{color:#ffbc79;background:#ffbc7912}
-small,footer,dl,#conn,.src,.state,#actions button{font-size:13px}
+small,footer,dl,#conn,.state,#actions button{font-size:13px}
 small,footer,dt,th,#empty{color:var(--muted)}
 h2,strong{color:#f0f4f5}
 header{background:#131518;border-bottom:1px solid var(--line)}
@@ -47,7 +47,7 @@ header button,#close,#terminal button{width:32px;height:32px}
 .pie circle.hot{stroke-width:15;filter:brightness(1.25) drop-shadow(0 0 2px currentColor)}
 .pie .plugin.hot{stroke-width:12}
 #list tr.memhot,#list tr.memhot:hover{background:#1c2b28}
-#list tr.memhot td:nth-child(5) .mem{text-shadow:0 0 9px currentColor;font-weight:600}
+#list tr.memhot td:nth-child(4) .mem{text-shadow:0 0 9px currentColor;font-weight:600}
 #memtip,#usagetip{position:fixed;z-index:60;pointer-events:none;background:#1a2224;border:1px solid #46545a;border-radius:5px;box-shadow:0 8px 28px #000a;padding:6px 10px;font-size:12px;line-height:1.35;color:#dfe7e6;white-space:nowrap}
 #memtip{max-width:calc(100% - 16px);white-space:normal;overflow-wrap:anywhere}
 #memtip b,#usagetip b{display:inline-flex;align-items:center;gap:6px;margin-right:8px;color:#f2f7f6;font-weight:600}
@@ -69,7 +69,7 @@ input{color:white;width:146px;outline:none!important}
 label:focus-within{border-color:var(--mint)}
 #scan{height:33px;padding:0 11px;border:1px solid #363c41;border-radius:4px;background:#101215;font-size:13px}
 #list td .mem{display:block;margin-left:0;font-size:11px;line-height:1.3;white-space:nowrap}
-#list td:nth-child(5){line-height:1.2;padding-block:4px}
+#list td:nth-child(4){line-height:1.2;padding-block:4px}
 #plugins.drop{outline:2px dashed var(--mint);outline-offset:-4px}
 .primary,#actions .primary{color:#0b2119;background:var(--mint);border:0;font-weight:600;padding-inline:15px}
 .primary:hover{background:#8af1ca;color:#081c13}
@@ -84,20 +84,17 @@ tr>:last-child{padding-right:18px}
 #list td{height:var(--row);padding-block:5px}
 #plugins th:first-child{width:20%}
 #plugins th:nth-child(3){width:10%}
-#plugins th:nth-child(4){width:88px}
-#plugins th:nth-child(5){width:84px}
-#plugins th:nth-child(6){width:92px}
+#plugins th:nth-child(4){width:84px}
+#plugins th:nth-child(5){width:92px}
 #plugins th:last-child{width:185px;text-align:right}
-#plugins tr>:nth-child(n+7):not(:last-child){text-align:center}
+#plugins tr>:nth-child(n+6):not(:last-child){text-align:center}
 #list tr:hover{background:#1b2023}
-#list td:nth-child(2),#list td:nth-child(5),#list td:nth-child(6),#list td:nth-child(8){font:14px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#list td:nth-child(2),#list td:nth-child(4),#list td:nth-child(5),#list td:nth-child(7){font:14px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .name{max-width:100%;gap:11px;text-align:left}
 .name span,.name small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .name strong{display:inline-block;font:600 15px var(--mono);min-width:54px}
 .name .icon{width:20px;height:20px;color:#c4cdd3}
 .name small{margin-left:4px}
-.src{white-space:nowrap;width:max-content}
-.src .icon{color:var(--muted);width:16px;height:16px}
 .state{white-space:nowrap}
 .stopped:before{background:none;border:1px solid}
 .disabled{color:var(--muted)}
@@ -245,7 +242,7 @@ footer{padding-block:8px}
 #plugins{--rows:3}
 }
 @media(max-width:1150px){
-#plugins tr>:nth-child(8){display:none}
+#plugins tr>:nth-child(7){display:none}
 .name strong{min-width:0}
 .name small{display:block;margin:0;font-size:12px}
 #plugins th:first-child{width:17%}
@@ -256,7 +253,7 @@ footer{padding-block:8px}
 input{width:108px}
 }
 @media(max-width:980px){
-#address,#plugins tr>:nth-child(7){display:none}
+#address,#plugins tr>:nth-child(6){display:none}
 #conn{margin-left:auto}
 #plugins th:first-child{width:21%}
 #plugins th:nth-child(3){width:13%}
@@ -290,14 +287,13 @@ a{flex:1}
 #tabs button{gap:5px;padding:5px}
 label,input{flex:1;min-width:0}
 #plugins{--head:0px;--row:96px;--rows:3}
-#plugins thead,#plugins tr>:nth-child(6){display:none}
+#plugins thead,#plugins tr>:nth-child(5){display:none}
 #plugins table,#list{display:block}
 #list tr{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:center;gap:5px 12px;min-height:var(--row);padding:10px 13px;border-top:1px solid var(--line)}
 #list td{height:auto;padding:0;border:0;min-width:0}
 #list td:nth-child(2){grid-area:1/2;color:var(--muted);max-width:65px}
-#list td:nth-child(4){grid-area:2/1/3/3}
-#list tr td:nth-child(5){grid-area:2/1/3/3;justify-self:center;font-size:12px}
-#list td:nth-child(5):before{content:"PID "}
+#list tr td:nth-child(4){grid-area:2/1/3/3;justify-self:start;font-size:12px}
+#list td:nth-child(4):before{content:"PID "}
 #list td .mem{display:inline;margin-left:4px;font-size:12px}
 #list td:last-child{grid-area:2/1/3/5;justify-self:end}
 .op button{width:32px}
@@ -316,7 +312,7 @@ nav a{padding:0 6px;gap:6px}
 header button,#terminal button,#close{width:38px;height:38px}
 #plugins .bar{gap:6px;padding:9px 8px 0}
 #plugins .bar button span span{display:none}
-#plugins label,#source,#upload,#scan{height:38px;gap:5px}
+#plugins label,#upload,#scan{height:38px;gap:5px}
 #tabs button{min-height:36px}
 #list tr{padding:5px 11px;gap:3px 9px}
 .op button,.fops button{width:44px;height:44px}
@@ -335,8 +331,8 @@ header button,#terminal button,#close{width:38px;height:38px}
 #flist td:nth-child(2){text-align:right}
 #flist td:nth-child(3){width:auto;font-size:11px}
 #flist td:last-child{grid-column:2/4}
-#list tr td:nth-child(5){display:none}
-#source,#scan,#upload{padding:0 6px;font-size:12px}
+#list tr td:nth-child(4){display:none}
+#scan,#upload{padding:0 6px;font-size:12px}
 #scan{gap:4px}
 #stats>div{padding:10px}
 #stats strong{font-size:20px}
@@ -355,7 +351,6 @@ dialog{padding:15px}
 #list td:nth-child(2),#terminal h2>.icon{display:none}
 #list tr{grid-template-columns:minmax(0,1fr) auto auto}
 #list td:last-child{grid-column:1/4}
-#list td:nth-child(4){grid-column:1}
 #stats i{width:25%}
 #tabs button{font-size:12px;padding-inline:3px}
 #list .op button{width:41px}

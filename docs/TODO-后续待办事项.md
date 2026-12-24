@@ -3,6 +3,7 @@
 > 当前主线：v10 已完成离线构建与 rootfs 刷写（自定义 `.xil` 插件包 + 本地 `.cfg` 与 Web 配置/重载 + 取消 U 盘 mass_storage + 插件目录 `/mnt/userdata/plugins` + cache 128 KiB 配额 + WiFi/ADB/SSH 可用 + Web 控制台重做（双环图/操作列设置/文件管理默认 plugins/整分区与目录占用条+高亮/文件夹算大小/闪存分区新列）+ mtd4 缩为 576K/18 块、64K 间隙并入 userdata（mtd5 3488K/109 块 @0x498000，分区连续占满 8MiB）并改 mtd0 分区表）；**路线 A（设备端自动进入恢复平台/改启动链）暂缓**，需要重启此方向时从这里继续。
 > 记录时间：2026-12-24
 > 2026-12-24 更新：面板改为通用插件设置界面机制——插件包根目录含 `ui.html` 即动态显示“插件设置”，面板只提供 `/api/plugin/<id>/...` → `/tmp/run/plugin-<id>.sock` 通用反向代理并由 iframe 加载插件自带界面；WiFi 设置表单与“搜索附近 WiFi 选 SSID”全部移入 `plugins/WIFI/ui.html`，`wifi-manage` 内置 HTTP/UNIX socket 服务（`/ui.html` + `/api/scan`），未配置时保留扫描用 `wpa_supplicant`；离线构建、插件包/预览、设备 RAM 实测与 userdata 热更新实机验证均通过（未刷 rootfs/分区表/整片）。扫描刷新稳定性修复：`wifi-manage` 用 `ATTACH` 等待 `CTRL-EVENT-SCAN-RESULTS`（避免拿到半截结果）+ 双遍扫描合并 + 90 秒最近结果缓存；`wifi.xil` 468,486 B（MD5 `e9f66cfa686c492a00712c5d22cec45f`）已热更新并验证。
+> 2026-12-24 更新 2：面板移除“来源”列/“筛选插件来源”下拉/详情“来源”行（全部本地包）；新增 `tools/build/make_userdata_jffs2.py`，把 `adb/ssh/web/wifi.xil` + `wifi.cfg` 预置进 v10 默认 userdata JFFS2（`mtd5_userdata_default_3488k.bin`，MD5 `b2f07d9f…`），整片镜像 MD5 `96aa8e36…`、rootfs MD5 `aefe2f45…`；设备内核 jffs2 为 MTD-only，/tmp loop 挂载不可用（EINVAL）；已整片刷入新 firmware/v10 并冷启动验证 JFFS2 正常挂载、四默认插件自动 running、新面板与 WiFi 扫描正常。
 > 清理说明（2026-12-24）：firmware/v6–v9、旧版 out/rollback/work、tools/flash/legacy、旧版报告及旧恢复平台候选（P0/P1）已移除，仅保留 v10、backup/ 与默认 P2；下文涉及的旧路径均为历史记录。
 
 ## 1. 路线 A：设备端自动加载恢复平台（改启动链）【暂缓】
@@ -76,7 +77,7 @@
   - [x] Web 文件管理选单：根 `/mnt/userdata`、默认进入 `/mnt/userdata/plugins`，面包屑/上传/下载/新建文件夹/重命名/递归删除/文本编辑（≤64 KiB）；整分区存储条 + 当前目录占用组合条（悬停分段高亮+固定浮层+列表行联动、零布局变动）；文件夹计算大小；后端防路径穿越；已实机与离线预览验证；
   - [x] 系统监控闪存分区表：容量（块数）、占总 NAND、剩余空间（块，1 位小数，不足 1 块显示 `<1块`），`/api/system` mtd[] 新增 `blocks`；
   - [x] 缩小 mtd4 并并入 64K 间隙：640K/20 块→**576K/18 块**，再将 0x498000–0x4A8000 的 64K 间隙并入 userdata（mtd5 3424K/107 块 @0x4A8000 → **3488K/109 块 @0x498000**，mtd0 userdata 条目 0x498000/0x368000）；旧 userdata 备份（3,506,176 B `579ddf29…`）+ 迁移镜像（3,571,712 B `ee9ed162…`）用 `/flash_chunk part=raw` 写入 0x498000 并回读一致，最终 mtd0 `c3df06b2…`（erase 132 ms / write 69 ms）、最终 rootfs `17e31a9f…` 刷写 `ROOTFS_VERIFY_OK`（erase 1,891 ms / write 1,622 ms）；冷启动 `/proc/mtd` mtd4=0x90000、mtd5=0x368000 验证通过；
-  - [ ] 整片刷写清空 userdata 后仅自动播种 `web.xil`/页面；`ssh/adb/wifi.xil` 与 `wifi.cfg` 仍要手工/Web 重新部署（rootfs 余量仅 24 KiB，userdata 模板为空白）；
+  - [x] 整片刷写 userdata 预置默认插件：`make_userdata_jffs2.py` 生成 JFFS2 默认 userdata（`adb/ssh/web/wifi.xil` + `wifi.cfg`），首启仍播种 `srv/web` 与 `web.xil`；rootfs 仅保留 `web.xil` 种子与页面（rootfs 余量有限，插件包放 userdata 镜像）；已整片刷入新固件并冷启动验证四默认插件自动运行；
   - [x] 64K 间隙已并入 userdata（mtd5 3488K/109 块 @0x498000，6 个分区连续占满 8MiB，无未分配间隙）；旧布局备份与回滚文件在 `tools/build/out/rollback_576k_userdata_3424k/`；mtd3 imagefs 98.9% 仅余约 1.3 块、无完整空闲 GC 余量，未缩小；
   - [ ] 文件管理/Web 配置 API 暂无认证（同 Web 管理），且文件管理不覆盖 rootfs、`/tmp`、`/etc`；如需扩展目录或权限需另行设计；
   - [ ] 恢复平台 U-Boot `failsafe.c` 的 `/flash_chunk` 幂等缓存仅按 `mode/addr/len` 判断，建议重编时加入内容哈希/随机号；目前用 `flash_rootfs_chunk.py` 两遍 multipart（erase+write）规避；
