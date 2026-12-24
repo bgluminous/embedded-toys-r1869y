@@ -38,7 +38,7 @@ def pack_one(plugin_id, src_dir):
 def main():
     os.makedirs(OUT, exist_ok=True)
     packed = []
-    for plugin_id in ("wifi", "ssh", "adb"):
+    for plugin_id in ("wifi", "ssh", "adb", "frpc"):
         packed.append(pack_one(plugin_id, os.path.join(ROOT, "src", "plugins", plugin_id)))
 
     # WEB package is assembled from the web plugin seed + resources/prebuilt/webd.

@@ -18,16 +18,18 @@ MOCK_JS = r"""
     web: ["run.sh","webd"],
     ssh: ["dropbear","dropbear_ed25519_host_key","run.sh"],
     wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","default.cfg","panel.js","run.sh","ui.html","wifi-manage","wpa_supplicant"],
+    frpc: ["default.cfg","frpc","panel.js","run.sh","ui.html"],
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"5", ssh:"1", wifi:"4", adb:"2"}
-  var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginVersions = {web:"5", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, frpc:__FRPC_PKG_SIZE__, adb:52029, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
     ["wifi", "local", 667, "running", 0, true],
+    ["frpc", "local", 670, "running", 0, true],
     ["adb", "local", 669, "running", 0, true]
   ].map(plugin)
   function plugin(row) {
@@ -39,14 +41,15 @@ MOCK_JS = r"""
       packaged:pkg, format:pkg?"package":"directory", pkg:pkg?id+".xil":"",
       pkg_size: pkg ? (pluginSizes[id]||0) : 0,
       files: (pluginFiles[id]||[]).map(function(p){return {path:p,size:fsizes[p]||(p.indexOf("LIB/")===0?9000:128),mode:"0755"}}),
-      cfg:pkg&&id=="wifi"?id+".cfg":"", cfg_disk:pkg&&id=="wifi"?"/mnt/userdata/plugins/"+id+".cfg":"",
+      cfg:pkg&&(id=="wifi"||id=="frpc")?id+".cfg":"", cfg_disk:pkg&&(id=="wifi"||id=="frpc")?"/mnt/userdata/plugins/"+id+".cfg":"",
       has_update:false, mem_kb:pid?({web:176,ssh:212,wifi:80,adb:384}[id]||96):0, procs:pid?1:0,
       stage:"/tmp/plugins/"+id}
   }
   // The first scan simulates finding more plugins, up to the device limit.
   var extra = ["dns","ntp","ddns","frpc","mqtt","vpn","syslog","sftp","netmon","proxy","uart","http"]
   var configs = {
-    wifi: "# R1869Y wifi configuration (editable in the Web console)\nssid=Luminous Temporary\npassword=preview-password\nkey_mgmt=WPA-PSK\nhidden=0\nip_mode=dhcp\n"
+    wifi: "# R1869Y wifi configuration (editable in the Web console)\nssid=Luminous Temporary\npassword=preview-password\nkey_mgmt=WPA-PSK\nhidden=0\nip_mode=dhcp\n",
+    frpc: "# R1869Y frpc configuration (TCP proxies only, INI format)\n[common]\nserver_addr = frps.example.com\nserver_port = 7000\ntoken = preview-token\ntcp_mux = 1\n\n[web]\ntype = tcp\nlocal_ip = 127.0.0.1\nlocal_port = 80\nremote_port = 6080\n\n[ssh]\ntype = tcp\nlocal_ip = 127.0.0.1\nlocal_port = 22\nremote_port = 6022\n"
   }
   var wifiScanAt = 0, wifiScanResults = [
     {ssid:"Luminous Smart", bssid:"a4:a9:30:80:75:96", freq:2412, signal:-52, security:"psk", key_mgmt:"WPA-PSK"},
@@ -58,6 +61,26 @@ MOCK_JS = r"""
   ]
   var WIFI_UI_HTML = __WIFI_UI_HTML__
   var WIFI_PANEL_JS = __WIFI_PANEL_JS__
+  var FRPC_UI_HTML = __FRPC_UI_HTML__
+  var FRPC_PANEL_JS = __FRPC_PANEL_JS__
+  function parseFrpcMock(txt) {
+    var common = {}, proxies = [], cur = null;
+    String(txt || "").split(/\r?\n/).forEach(function (line) {
+      line = line.trim();
+      if (!line || line[0] == "#" || line[0] == ";") return;
+      if (line[0] == "[") {
+        var j = line.indexOf("]"); if (j < 0) return;
+        var sec = line.slice(1, j).trim();
+        if (sec.toLowerCase() == "common") { cur = common; }
+        else { cur = {name: sec}; proxies.push(cur); }
+        return;
+      }
+      if (!cur) return;
+      var i = line.indexOf("="); if (i < 0) return;
+      cur[line.slice(0, i).trim().toLowerCase()] = line.slice(i + 1).trim();
+    });
+    return {common: common, proxies: proxies};
+  }
   function parseMockCfg(txt) {
     var o = {};
     String(txt || "").split(/\r?\n/).forEach(function (line) {
@@ -83,6 +106,8 @@ MOCK_JS = r"""
     "plugins/web.xil": {size: __WEB_PKG_SIZE__, binary: true},
     "plugins/wifi.xil": {size: __WIFI_PKG_SIZE__, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
+    "plugins/frpc.xil": {size: __FRPC_PKG_SIZE__, binary: true},
+    "plugins/frpc.cfg": {text: configs.frpc},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
     "srv/web/index.html": {text: "<!doctype html>\n<!-- R1869Y 插件控制台页面（离线预览占位） -->\n"},
     "srv/web/style.css": {text: "/* R1869Y 插件控制台样式（离线预览占位） */\n"}
@@ -142,6 +167,7 @@ MOCK_JS = r"""
     ssh: "[678] Jan 01 00:00:03 Not backgrounding\n[701] Jan 01 00:00:36 Child connection from 10.11.11.100:7702\n",
     web: "19:21:03  [webd]  Listening on 0.0.0.0:80\n19:21:03  [webd]  Root /mnt/userdata/srv/web\n19:21:03  [webd]  Connected to /tmp/run/plugin-mgr.sock\n19:21:04  [web]   Health check passed on port 80\n19:21:08  [web]   Version 1 stable after update\n",
     wifi: "wifi-manage started (cfg=/tmp/plugins/wifi/wifi.cfg iface=wlan0-vxd poll=1500ms)\nWiFi interface wlan0-vxd ready\nconfig /tmp/plugins/wifi/wifi.cfg unconfigured (no ssid)\n",
+    frpc: "config loaded: server=frps.example.com:7000 tcp_mux=1 token=set proxies=2\nlogin to frps frps.example.com:7000 success: run_id=preview-runid01 tcp_mux=1 tls=0 proxies=2\nproxy web started: remote=:6080\nproxy ssh started: remote=:6022\n",
     adb: "adbd started; listening on /dev/android_adb\n"
   }
   function find(id) {
@@ -228,13 +254,24 @@ MOCK_JS = r"""
       }
       return reply({ ok: false, error: "invalid scan action" });
     }
+    if (u.indexOf("/api/panel/frpc.js") === 0) return rawReply(FRPC_PANEL_JS, "application/javascript");
+    if (u.indexOf("/api/plugin/frpc/ui.html") === 0) return rawReply(FRPC_UI_HTML, "text/html");
+    if (u.indexOf("/api/plugin/frpc/api/status") === 0) {
+      var fc = parseFrpcMock(configs.frpc), fcom = fc.common;
+      var fsrv = fcom.server_addr || "";
+      if (!fsrv) return reply({ ok: true, configured: false, state: "unconfigured", config_error: "", server_addr: "", server_port: 7000, tcp_mux: true, run_id: "", last_error: "", connected_since: 0, active_conns: 0, total_conns: 0, proxies: [] });
+      var fsts = fc.proxies.map(function (p) {
+        return {name: p.name, local_ip: p.local_ip || "127.0.0.1", local_port: parseInt(p.local_port || "0", 10), remote_port: parseInt(p.remote_port || "0", 10), remote_addr: ":" + (p.remote_port || ""), state: "running", error: ""};
+      });
+      return reply({ ok: true, configured: true, state: "connected", config_error: "", server_addr: fsrv, server_port: parseInt(fcom.server_port || "7000", 10), tcp_mux: String(fcom.tcp_mux == null ? "1" : fcom.tcp_mux).toLowerCase() != "0", run_id: "preview-runid01", last_error: "", connected_since: 1766538000, active_conns: 1, total_conns: 12, proxies: fsts });
+    }
     if (u.indexOf("/api/config") === 0) {
       var cid = new URLSearchParams(u.split("?")[1] || "").get("id");
       var cp = find(cid);
       if (!cp || !cp.cfg) return reply({ ok: false, error: "plugin has no editable config" });
       if (opts.method === "POST") {
         configs[cp.id] = String(opts.body || "");
-        if (cp.id === "wifi" && fsFiles["plugins/wifi.cfg"]) fsFiles["plugins/wifi.cfg"].text = configs[cp.id];
+        if ((cp.id === "wifi" || cp.id === "frpc") && fsFiles["plugins/" + cp.id + ".cfg"]) fsFiles["plugins/" + cp.id + ".cfg"].text = configs[cp.id];
         cp.has_update = true;
         return reply({ ok: true, id: cp.id, file: cp.cfg, size: configs[cp.id].length, has_update: true });
       }
@@ -277,7 +314,7 @@ MOCK_JS = r"""
         var np = fsParent(fp) ? fsParent(fp) + "/" + dst : dst;
         if (fsDirs[np] || fsFiles[np]) return fsErr(409, "target already exists");
         if (fsDirs[fp]) { fsDirs[np] = true; Object.keys(fsDirs).forEach(function (d) { if (d.indexOf(fp + "/") === 0) { fsDirs[np + d.slice(fp.length)] = true; delete fsDirs[d] } }); delete fsDirs[fp]; }
-        else { fsFiles[np] = fsFiles[fp]; delete fsFiles[fp]; if (np === "plugins/wifi.cfg") configs.wifi = fsFiles[np].text || ""; }
+        else { fsFiles[np] = fsFiles[fp]; delete fsFiles[fp]; if (np === "plugins/wifi.cfg") configs.wifi = fsFiles[np].text || ""; if (np === "plugins/frpc.cfg") configs.frpc = fsFiles[np].text || ""; }
         return reply({ok: true, path: np});
       }
       return fsErr(400, "unknown op");
@@ -297,6 +334,7 @@ MOCK_JS = r"""
       return Promise.resolve(opts.body && opts.body.text ? opts.body.text() : String(opts.body || "")).then(function (body) {
         fsFiles[up] = {text: body};
         if (up === "plugins/wifi.cfg") { configs.wifi = body; var wp = find("wifi"); if (wp) wp.has_update = true; }
+        if (up === "plugins/frpc.cfg") { configs.frpc = body; var fp2 = find("frpc"); if (fp2) fp2.has_update = true; }
         return reply({ok: true, path: up, size: body.length});
       });
     }
@@ -355,17 +393,40 @@ def main():
     pkg_size = os.path.getsize(pkg_path) if os.path.isfile(pkg_path) else 0
     web_pkg_path = os.path.join(ROOT, "release", "packages", "web.xil")
     web_pkg_size = os.path.getsize(web_pkg_path) if os.path.isfile(web_pkg_path) else 0
+    frpc_ui_path = os.path.join(ROOT, "src", "plugins", "frpc", "ui.html")
+    frpc_ui = open(frpc_ui_path, encoding="utf-8").read()
+    frpc_panel_path = os.path.join(ROOT, "src", "plugins", "frpc", "panel.js")
+    frpc_panel = open(frpc_panel_path, encoding="utf-8").read()
+    frpc_pkg_path = os.path.join(ROOT, "release", "packages", "frpc.xil")
+    frpc_pkg_size = os.path.getsize(frpc_pkg_path) if os.path.isfile(frpc_pkg_path) else 0
+    frpc_bin_path = os.path.join(ROOT, "src", "plugins", "frpc", "frpc")
+    frpc_bin_size = os.path.getsize(frpc_bin_path) if os.path.isfile(frpc_bin_path) else 0
+    frpc_cfg_path = os.path.join(ROOT, "src", "plugins", "frpc", "default.cfg")
+    frpc_cfg_size = os.path.getsize(frpc_cfg_path) if os.path.isfile(frpc_cfg_path) else 0
+    frpc_run_path = os.path.join(ROOT, "src", "plugins", "frpc", "run.sh")
+    frpc_run_size = os.path.getsize(frpc_run_path) if os.path.isfile(frpc_run_path) else 0
     # Offline preview: the plugin UI iframe reuses the parent mock fetch().
     mock_head = '<head>\n<script>window.fetch=parent.fetch.bind(parent);</script>'
     if "<head>" not in ui:
         raise SystemExit("WIFI ui.html missing <head>")
     ui = ui.replace("<head>", mock_head, 1)
+    if "<head>" not in frpc_ui:
+        raise SystemExit("FRPC ui.html missing <head>")
+    frpc_ui = frpc_ui.replace("<head>", mock_head, 1)
     mock = (MOCK_JS
             .replace("__WIFI_UI_HTML__", json.dumps(ui, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__WIFI_PANEL_JS__", json.dumps(panel, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__WIFI_UI_SIZE__", str(os.path.getsize(ui_path)))
             .replace("__WIFI_PANEL_SIZE__", str(os.path.getsize(panel_path)))
             .replace("__WIFI_PKG_SIZE__", str(pkg_size))
+            .replace("__FRPC_UI_HTML__", json.dumps(frpc_ui, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__FRPC_PANEL_JS__", json.dumps(frpc_panel, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__FRPC_UI_SIZE__", str(os.path.getsize(frpc_ui_path)))
+            .replace("__FRPC_PANEL_SIZE__", str(os.path.getsize(frpc_panel_path)))
+            .replace("__FRPC_PKG_SIZE__", str(frpc_pkg_size))
+            .replace("__FRPC_BIN_SIZE__", str(frpc_bin_size))
+            .replace("__FRPC_CFG_SIZE__", str(frpc_cfg_size))
+            .replace("__FRPC_RUN_SIZE__", str(frpc_run_size))
             .replace("__WEB_PKG_SIZE__", str(web_pkg_size)))
     html = html.replace("<title>R1869Y 插件管理</title>", "<title>R1869Y 插件管理（离线预览）</title>")
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'">')

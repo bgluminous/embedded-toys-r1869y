@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FRPC 设置</title>
+<style>
+:root{color-scheme:dark;--bg:#101214;--line:#2b3034;--muted:#97a1a9;--mint:#5be5b0;--warn:#f0a85b;--bad:#ff9a8a;--mono:Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:#d5dadf;font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+body{padding:10px 14px 8px;overflow:auto}
+button,input,select{color:inherit;font:inherit;border:0;background:none;padding:0}
+button,select{cursor:pointer}
+button{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:4px;transition:background .15s,color .15s,transform .15s}
+button:hover{background:#ffffff09}
+button:active{transform:scale(.97)}
+button:disabled{pointer-events:none;opacity:.45}
+:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#meta{font-size:12px;color:var(--muted);margin:0 0 4px;overflow-wrap:anywhere}
+.cur{font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.5;overflow-wrap:anywhere}
+.cur.ok{color:var(--mint)}
+.cur.warn{color:var(--warn)}
+.cur.bad{color:var(--bad)}
+.plist{margin:0 0 9px;padding:0;list-style:none;font-size:12px;line-height:1.6;color:var(--muted)}
+.plist:empty{display:none}
+.plist li{overflow-wrap:anywhere}
+.plist .ok{color:var(--mint)}
+.plist .bad{color:var(--bad)}
+.sect{margin:0 0 6px;font-size:12px;color:var(--muted);border-top:1px solid #23282c;padding-top:8px}
+.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:center}
+.form label{color:var(--muted);font-size:13px}
+.form .top{align-self:start;padding-top:9px}
+input[type=text],input[type=password]{width:100%;height:32px;border:1px solid #363c41;border-radius:4px;background:#0d0f11;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}
+input[type=text]:focus,input[type=password]:focus{border-color:var(--mint)}
+input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
+.fld{min-width:0}
+.checkrow{display:flex;align-items:flex-start;gap:7px;color:#d5dadf;font-size:13px;cursor:pointer}
+.checkrow input{margin-top:2px;flex:none}
+.subhint{margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
+.phead,.prow{display:grid;grid-template-columns:minmax(54px,1fr) minmax(84px,1.15fr) 68px 68px 28px;gap:6px;align-items:center}
+.phead{font-size:11px;color:var(--muted);margin:0 0 4px;padding:0 2px}
+.prow{margin:0 0 6px}
+.prow input{height:31px;padding:0 7px;font-size:12px}
+.del{width:28px;height:31px;border:1px solid #363c41;background:#15181b;color:#ff9a8a;font-size:16px;line-height:1}
+.del:hover{background:#2a1b19;border-color:#6b3a36}
+.proxytools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 6px}
+.small{height:28px;padding:0 9px;border:1px solid #363c41;background:#0d0f11;color:#e6ecef;font-size:12px;white-space:nowrap}
+.small:hover{border-color:var(--mint);color:var(--mint);background:#0d0f11}
+.msg{margin:7px 0 0;font-size:12px;min-height:17px;color:var(--muted)}
+.msg.bad{color:var(--bad)}
+.msg.ok{color:var(--mint)}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}
+.btn{height:33px;padding:0 12px;border:1px solid #363c41;background:#15181b;font-size:13px}
+.btn.primary{color:#0b2119;background:var(--mint);border:0;font-weight:600;padding-inline:15px}
+.btn.primary:hover{background:#7beec2}
+.btn:disabled{opacity:.4}
+[hidden]{display:none!important}
+@media(max-width:560px){.phead,.prow{grid-template-columns:minmax(46px,1fr) minmax(70px,1.1fr) 54px 54px 26px;gap:4px}}
+</style>
+</head>
+<body>
+<p id="meta">正在读取 frpc.cfg…</p>
+<p id="cur" class="cur">正在读取当前连接状态…</p>
+<ul id="plist" class="plist"></ul>
+<div class="form">
+  <label for="server_addr">服务器地址</label>
+  <input id="server_addr" type="text" maxlength="120" placeholder="frps.example.com 或 IP" autocomplete="off" spellcheck="false">
+  <label for="server_port">服务器端口</label>
+  <input id="server_port" type="text" maxlength="5" placeholder="7000" autocomplete="off" spellcheck="false">
+  <label for="token">Token</label>
+  <input id="token" type="password" maxlength="200" placeholder="可留空" autocomplete="off">
+  <label class="top" for="tcp_mux">传输选项</label>
+  <div class="fld">
+    <label class="checkrow" for="tcp_mux"><input id="tcp_mux" type="checkbox"><span>启用 TCP 多路复用（tcp_mux）</span></label>
+    <p class="subhint">需与 frps 的 transport.tcpMux 一致（默认开启）。本插件为轻量明文实现，请保持 frps 的 transport.tls.force=false（默认）。</p>
+  </div>
+</div>
+<div class="sect">TCP 端口映射（remote_port → 本机 local_ip:local_port）</div>
+<div class="proxytools">
+  <span class="subhint">最多 8 个映射；remote_port 在 frps 上需唯一且未被占用。</span>
+  <button id="addBtn" type="button" class="small">+ 添加映射</button>
+</div>
+<div class="phead"><span>名称</span><span>本地 IP</span><span>本地端口</span><span>远端端口</span><span></span></div>
+<div id="rows"></div>
+<p id="msg" class="msg"></p>
+<div class="actions">
+  <button id="saveBtn" type="button" class="btn">保存</button>
+  <button id="saveReloadBtn" type="button" class="btn primary">保存并重载</button>
+</div>
+<script>
+(function(){
+  'use strict'
+  var $=function(id){return document.getElementById(id)}
+  var meta=$('meta'),cur=$('cur'),plist=$('plist'),msg=$('msg')
+  var saddr=$('server_addr'),sport=$('server_port'),token=$('token'),tcpMux=$('tcp_mux')
+  var rows=$('rows'),addBtn=$('addBtn'),saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')
+  var loaded=false, MAX=8
+
+  function setMsg(text,cls){msg.textContent=text||'';msg.className='msg'+(cls?' '+cls:'')}
+  function notify(data){
+    try{if(window.parent&&window.parent!==window){var d={r1869y:'plugin-ui'};for(var k in data)d[k]=data[k];window.parent.postMessage(d,'*')}}catch(e){}
+  }
+  function parseCfg(txt){
+    var out={common:{},proxies:[]},curName=null,curObj=null
+    String(txt||'').split(/\r?\n/).forEach(function(line){
+      line=line.trim()
+      if(!line||line[0]=='#'||line[0]==';')return
+      if(line[0]=='['){
+        var j=line.indexOf(']'); if(j<0)return
+        curName=line.slice(1,j).trim()
+        if(curName.toLowerCase()=='common'){curObj=out.common}
+        else{curObj={name:curName};out.proxies.push(curObj)}
+        return
+      }
+      if(!curObj)return
+      var i=line.indexOf('='); if(i<0)return
+      var k=line.slice(0,i).trim().toLowerCase(),v=line.slice(i+1).trim()
+      if(v.length>=2&&((v[0]=='"'&&v[v.length-1]=='"')||(v[0]=="'"&&v[v.length-1]=="'")) )v=v.slice(1,-1)
+      curObj[k]=v
+    })
+    return out
+  }
+  function readJson(resp){
+    return resp.text().then(function(raw){
+      var j;try{j=JSON.parse(raw)}catch(e){throw Error('设备返回异常响应')}
+      if(!resp.ok||!j.ok)throw Error(j.error||'请求失败')
+      return j
+    })
+  }
+  function makeInput(cls,ph,val,maxlen){
+    var el=document.createElement('input')
+    el.type='text';el.className=cls;el.placeholder=ph;el.value=val||'';el.maxLength=maxlen||64;el.autocomplete='off';el.spellcheck=false
+    return el
+  }
+  function addRow(p){
+    if(rows.children.length>=MAX)return null
+    p=p||{}
+    var row=document.createElement('div');row.className='prow'
+    var inName=makeInput('p-name','web',p.name||'',63)
+    var inIp=makeInput('p-ip','127.0.0.1',p.local_ip||'127.0.0.1',63)
+    var inLp=makeInput('p-lp','80',p.local_port||'',5)
+    var inRp=makeInput('p-rp','6080',p.remote_port||'',5)
+    var del=document.createElement('button');del.type='button';del.className='del';del.title='删除此映射';del.setAttribute('aria-label','删除映射');del.textContent='×'
+    del.onclick=function(){row.remove();updateAddBtn()}
+    row.append(inName,inIp,inLp,inRp,del)
+    rows.appendChild(row)
+    updateAddBtn()
+    return row
+  }
+  function updateAddBtn(){addBtn.disabled=rows.children.length>=MAX}
+  function readRows(){
+    var out=[]
+    Array.prototype.forEach.call(rows.children,function(r){
+      out.push({
+        name:r.querySelector('.p-name').value.trim(),
+        local_ip:r.querySelector('.p-ip').value.trim(),
+        local_port:r.querySelector('.p-lp').value.trim(),
+        remote_port:r.querySelector('.p-rp').value.trim()
+      })
+    })
+    return out
+  }
+  function loadConfig(){
+    fetch('/api/config?id=frpc',{cache:'no-store'}).then(readJson).then(function(j){
+      var c=parseCfg(j.content)
+      saddr.value=c.common.server_addr||''
+      sport.value=c.common.server_port||'7000'
+      token.value=c.common.token||''
+      var tm=String(c.common.tcp_mux==null?'1':c.common.tcp_mux).toLowerCase()
+      tcpMux.checked=!['0','false','no','off'].includes(tm)
+      rows.replaceChildren()
+      c.proxies.forEach(function(p){addRow(p)})
+      if(!rows.children.length)addRow({})
+      updateAddBtn()
+      meta.textContent=(j.file||'frpc.cfg')+' · '+(j.size!=null?j.size:(j.content||'').length)+' 字节 · '+(j.path||'')
+      loaded=true
+      loadStatus()
+    }).catch(function(e){
+      meta.textContent='读取配置失败：'+(e&&e.message?e.message:e)
+      setMsg('无法读取 frpc.cfg，请确认面板与 plugin-mgr 正常','bad')
+      if(!rows.children.length)addRow({})
+    })
+  }
+  function isPort(v){return /^[0-9]{1,5}$/.test(v)&&Number(v)>=1&&Number(v)<=65535}
+  function validate(){
+    var host=saddr.value.trim(),port=sport.value.trim()
+    if(!host)return '请填写服务器地址'
+    if(/\s/.test(host))return '服务器地址不能包含空白字符'
+    if(!isPort(port))return '服务器端口需为 1..65535'
+    var list=readRows(),names={},ports={}
+    if(list.length>MAX)return '最多 '+MAX+' 个映射'
+    for(var i=0;i<list.length;i++){
+      var r=list[i]
+      if(!r.name)return '第 '+(i+1)+' 个映射缺少名称'
+      if(!/^[A-Za-z0-9_.-]+$/.test(r.name))return '映射名称仅支持字母、数字、_ . -：'+r.name
+      if(names[r.name])return '映射名称重复：'+r.name
+      names[r.name]=1
+      if(!r.local_ip||/\s/.test(r.local_ip))return '映射 '+r.name+' 的本地 IP 无效'
+      if(!isPort(r.local_port))return '映射 '+r.name+' 的本地端口需为 1..65535'
+      if(!isPort(r.remote_port))return '映射 '+r.name+' 的远端端口需为 1..65535'
+      if(ports[r.remote_port])return '远端端口重复：'+r.remote_port
+      ports[r.remote_port]=1
+    }
+    return ''
+  }
+  function buildCfg(){
+    var lines=['# R1869Y frpc configuration (edited via Web console)','[common]',
+      'server_addr = '+saddr.value.trim(),
+      'server_port = '+sport.value.trim()]
+    if(token.value)lines.push('token = '+token.value)
+    lines.push('tcp_mux = '+(tcpMux.checked?'1':'0'))
+    readRows().forEach(function(r){
+      if(!r.name)return
+      lines.push('','['+r.name+']','type = tcp','local_ip = '+r.local_ip,
+        'local_port = '+r.local_port,'remote_port = '+r.remote_port)
+    })
+    return lines.join('\n')+'\n'
+  }
+  async function save(reload){
+    if(!loaded)return setMsg('配置尚未读取完成','bad')
+    var err=validate()
+    if(err){setMsg(err,'bad');notify({message:err,bad:true});return}
+    saveBtn.disabled=saveReloadBtn.disabled=true
+    setMsg(reload?'正在保存并重载…':'正在保存…','')
+    try{
+      var resp=await fetch('/api/config?id=frpc',{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:buildCfg()})
+      var j=await readJson(resp)
+      if(reload){
+        setMsg('已保存，正在重载 frpc…','')
+        var aresp=await fetch('/api/action',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'reload',id:'frpc'})})
+        await readJson(aresp)
+        setMsg('已保存并重载 frpc，配置已生效','ok')
+        notify({saved:true,message:'已保存并重载 frpc'})
+        setTimeout(loadStatus,2500)
+      }else{
+        setMsg('已保存 '+(j.file||'frpc.cfg')+'；运行版本未变，点击“重载”或“保存并重载”后生效','ok')
+        notify({saved:true,message:'已保存 '+(j.file||'frpc.cfg')+'；运行版本未变，重载后生效'})
+      }
+    }catch(e){
+      var m=e&&e.message?e.message:'保存失败'
+      setMsg(m,'bad');notify({message:m,bad:true})
+    }finally{
+      saveBtn.disabled=saveReloadBtn.disabled=false
+    }
+  }
+  var stateNames={unconfigured:'未配置',invalid:'配置无效',connecting:'正在连接',connected:'已连接',reconnecting:'重连中',stopped:'已停止'}
+  async function loadStatus(){
+    try{
+      var resp=await fetch('/api/plugin/frpc/api/status',{cache:'no-store'})
+      var j=await readJson(resp)
+      var st=j.state||''
+      var cls='cur',txt=''
+      if(st=='connected'){
+        cls+=' ok'
+        txt='已连接 frps '+j.server_addr+':'+j.server_port+' · Run ID '+(j.run_id||'-')+' · 活动连接 '+j.active_conns+' / 累计 '+j.total_conns+' · tcp_mux '+((j.tcp_mux)?'开':'关')
+      }else if(st=='unconfigured'){
+        txt='FRPC 尚未配置：填写服务器信息与至少一个 TCP 映射后点击“保存并重载”'
+      }else if(st=='invalid'){
+        cls+=' bad';txt='配置无效：'+(j.config_error||'请检查配置')
+      }else{
+        cls+=' warn';txt=(stateNames[st]||st||'未知状态')+(j.last_error?'：'+j.last_error:'')
+      }
+      cur.className=cls;cur.textContent=txt
+      plist.replaceChildren()
+      ;(j.proxies||[]).forEach(function(p){
+        var li=document.createElement('li')
+        var ok=p.state=='running'
+        var span=document.createElement('span');span.className=ok?'ok':'bad'
+        var s=p.state=='running'?'运行中':(p.state=='error'?'失败':'等待中')
+        span.textContent='['+s+'] '
+        li.appendChild(span)
+        var desc=p.name+' · '+p.local_ip+':'+p.local_port+' → 远端 '+(p.remote_addr||(':'+p.remote_port))
+        if(p.error)desc+=' · '+p.error
+        li.appendChild(document.createTextNode(desc))
+        plist.appendChild(li)
+      })
+    }catch(e){
+      cur.className='cur';cur.textContent='当前连接状态暂不可用'
+      plist.replaceChildren()
+    }
+  }
+  addBtn.onclick=function(){addRow({});if(rows.children.length)rows.lastElementChild.querySelector('.p-name').focus()}
+  saveBtn.onclick=function(){save(false)}
+  saveReloadBtn.onclick=function(){save(true)}
+  loadConfig()
+  setInterval(loadStatus,2000)
+})()
+</script>
+</body>
+</html>

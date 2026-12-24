@@ -116,15 +116,16 @@ file=run.sh,0755,133,<sha256>
 
 ## 4. 插件开发规范
 
-1. 源码目录包含运行文件与 `PLUGIN.CFG`（`name/version/entry/autostart/health_port`，可选 `cfg`/`cfg_default`/`sha256=`）；目录名与插件 ID 使用小写（`src/plugins/wifi`、`src/plugins/web`、`src/plugins/ssh`、`src/plugins/adb`）。
+1. 源码目录包含运行文件与 `PLUGIN.CFG`（`name/version/entry/autostart/health_port`，可选 `cfg`/`cfg_default`/`sha256=`）；目录名与插件 ID 使用小写（`src/plugins/wifi`、`src/plugins/web`、`src/plugins/ssh`、`src/plugins/adb`；可选独立插件 `src/plugins/frpc`）。
 2. **版本规则（强制）**：
    - **插件版本不允许一直保持 `v1`；每次修改插件都必须提升版本号**。修改范围包括但不限于：C/脚本源码、`run.sh`、`panel.js`、`ui.html`、`default.cfg`、清单、内置二进制/依赖库。
    - 推荐使用递增整数（`1 → 2 → 3 → …`，对应面板显示 `v2`/`v3`），也可用语义化版本字符串（如 `1.1`/`1.2`，manifest 支持 ≤31 字节字符串）；**必须保证新版本号严格大于旧版本**。
    - 版本号写在 `src/plugins/<id>/PLUGIN.CFG` 的 `version=`，由 `tools/build/make_plugin_packages.py` 写入 `.xil` manifest；修改插件的同一次提交/构建必须同步提升版本并重新打包、重建镜像，不允许“改了内容但版本没变”。
-   - 只有内容完全未变化的重新构建/重打包才可沿用原版本。当前默认插件版本：`wifi v4`、`web v5`、`adb v2`、`ssh v1`（未修改）。
+   - 只有内容完全未变化的重新构建/重打包才可沿用原版本。当前默认插件版本：`wifi v4`、`web v5`、`adb v2`、`ssh v1`（未修改）；可选独立插件 `frpc v1`（不在默认固件内）。
+   - **新插件默认不进入默认固件**：除非用户明确要求，否则新开发插件只作为独立 `.xil` 发布在 `release/packages/`，不得修改 `make_userdata_jffs2.py` 的 `PLUGIN_IDS`、rootfs 或整片镜像把新插件写入默认固件；默认固件保持仅预置 `wifi/web/ssh/adb` 四个默认插件（如当前可选 `frpc.xil`）。
    - 同一 ID 的新包版本/内容变化会更新包 SHA-256，替换后 `plugin-mgr` 显示 `has_update`，等待重载生效。
 3. `entry` 必须为可执行入口（建议 `run.sh`）；用 `D=$(dirname "$0")` 或 `$PLUGIN_DIR` 定位包内文件。
-4. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 251 B `default.cfg`，含静态 IP/冲突回退注释示例）。若插件自带设置界面，在包根放 `ui.html` 并由插件进程在 `/tmp/run/plugin-<id>.sock` 提供 HTTP 服务（`GET /ui.html` 与插件 API）；面板会自动显示“插件设置”，界面通过 `/api/config?id=<id>`、`/api/action` 与 `/api/plugin/<id>/...` 完成配置/扫描等交互，新增插件界面无需修改面板服务（当前 `wifi` 即此模式：`ui.html` + `wifi-manage` 内置服务提供 `/api/scan` 与 `/api/status`；`wifi.cfg` 支持 `ssid/password/key_mgmt/hidden/ip_mode/ip/netmask/gateway/dns/conflict_fallback`，`ip_mode=static` 时连接后 ARP 探测静态 IP 冲突，`conflict_fallback=1`（默认）冲突则本次运行回退 DHCP）。
+4. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 251 B `default.cfg`，含静态 IP/冲突回退注释示例）。若插件自带设置界面，在包根放 `ui.html` 并由插件进程在 `/tmp/run/plugin-<id>.sock` 提供 HTTP 服务（`GET /ui.html` 与插件 API）；面板会自动显示“插件设置”，界面通过 `/api/config?id=<id>`、`/api/action` 与 `/api/plugin/<id>/...` 完成配置/扫描等交互，新增插件界面无需修改面板服务（当前 `wifi` 即此模式：`ui.html` + `wifi-manage` 内置服务提供 `/api/scan` 与 `/api/status`（可选 `frpc` 同样用 `ui.html` + 内置服务提供 `/api/status`，配置为 INI 风格 TCP 映射表单）；`wifi.cfg` 支持 `ssid/password/key_mgmt/hidden/ip_mode/ip/netmask/gateway/dns/conflict_fallback`，`ip_mode=static` 时连接后 ARP 探测静态 IP 冲突，`conflict_fallback=1`（默认）冲突则本次运行回退 DHCP）。
 5. 若插件需要在 Web 面板任意位置展示信息（如顶部状态图标/悬浮卡片），在包根放 `panel.js`：面板发现运行中的本地插件包含该文件后经 `GET /api/panel/<id>.js`（webd 直接读取暂存的 `/tmp/plugins/<id>/panel.js`，≤64 KiB）加载，并以 `api` 参数执行（脚本顶层写 `(function(api){...})(api)`）。通用 API：`api.id`、`api.url(path)`（访问自身 `/api/plugin/<id>/...`）、`api.mount(target, node|html, {mode})`（`target` 为命名槽位 `header-left|header-right|plugins-bar|files-bar|page-top|page-bottom|footer` 或任意 CSS 选择器；`mode` 为 `append|prepend|before|after|replace`）、`api.style(css)`、`api.on('plugins'|'view'|'connection'|'system', fn)`、`api.openSettings(id)`、`api.toast(msg,bad)`、`api.onCleanup(fn)`；也可返回清理函数。插件停止/重载/卸载时面板自动移除其挂载节点、样式、事件并调用清理函数。插件之间彼此独立，面板不内置任何插件专属 UI；当前 `wifi` 的 `panel.js` 即用 `header-right` 图标 + 悬浮详情卡片（SSID/IP/地址来源/MAC 地址/网关/信号/信道/BSSID/实时速率/累计流量，点击打开设置；鼠标可移入浮层驻留）。
 6. 插件临时/缓存文件优先写 `$TMPDIR`（即 `$PLUGIN_CACHE`=`/mnt/userdata/cache/<id>`），单插件总量应 ≤128 KiB（超限会被 plugin-mgr 删最旧文件）；运行时 pid/socket 等短生命周期文件可放 `/tmp` 或 `/tmp/run`（重启清空）；不要依赖重启后保留内存文件。当前 SSH 的 `dropbear.pid` 使用 `/tmp/run/dropbear.pid`，WiFi 读取快照 `/tmp/plugins/wifi/wifi.cfg` 并生成 `/tmp/wifi/wpa_supplicant.conf`。
 7. 用 `tools/xil_pack.py` 打包（默认压缩），`tools/build/make_plugin_packages.py` 统一产出 `release/packages/*.xil` 与 `checksums.txt`；用设备 `plugin-mgr pkg verify|unpack <file.xil>` 离线自检。面板与插件 API 之间只通过通用代理 `/api/plugin/<id>/...`、通用配置接口 `/api/config`、通用扩展接口 `/api/panel/<id>.js` 协作，禁止把插件专属逻辑写进面板。
@@ -140,11 +141,11 @@ python tools\xil_pack.py verify|inspect|unpack|list ...
 
 ADB 包内 `LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B），不依赖缺失的原厂 NV 服务，避免 vendor `adbd` 启动阻塞导致 `offline`。
 
-插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil`）；ID 匹配与状态查询不区分大小写。
+插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil` / 可选 `frpc.xil`）；ID 匹配与状态查询不区分大小写。
 
-`tools/build/make_plugin_packages.py` 生成 `release/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前版本：wifi **v4** **490,265** / ssh **v1** 240,653 / adb **v2** **52,029** / web **v5** **53,166** B，均压缩；`wifi` 包内含 `default.cfg` 251 B、`panel.js` 9,775 B、`ui.html` 20,161 B 与 `wifi-manage` 98,568 B（扫描/状态 API/log + 流量计数 + 本机 MAC + 静态 IPv4/ARP 冲突探测/冲突回退 DHCP），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 96,512 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
+`tools/build/make_plugin_packages.py` 生成 `release/packages/{wifi,ssh,adb,web}.xil` + `frpc.xil`（可选独立）+ `checksums.txt`（当前版本：wifi **v4** **490,265** / ssh **v1** 240,653 / adb **v2** **52,029** / web **v5** **53,166** B，均压缩；可选 `frpc` **v1** **72,958** B，MD5 `eab421f98e9a431643d43349479d5e08`，内含 `frpc` 112,668 B、`ui.html` 14,529 B、`panel.js` 7,518 B、`default.cfg` 401 B、`run.sh` 71 B，仅 TCP 代理/默认 frps 明文 + TCPMux，不纳入默认固件；`wifi` 包内含 `default.cfg` 251 B、`panel.js` 9,775 B、`ui.html` 20,161 B 与 `wifi-manage` 98,568 B（扫描/状态 API/log + 流量计数 + 本机 MAC + 静态 IPv4/ARP 冲突探测/冲突回退 DHCP），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 96,512 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
 
-`release/v10` 整片镜像的 userdata 由 `tools/build/make_userdata_jffs2.py` 生成预置 JFFS2，默认包含 `adb.xil`、`ssh.xil`、`web.xil`、`wifi.xil` 与 `wifi.cfg`，整片刷写后四个默认插件自动加载；首次启动仍由 rootfs 播种 `/mnt/userdata/srv/web` 页面与 `web.xil`。
+`release/v10` 整片镜像的 userdata 由 `tools/build/make_userdata_jffs2.py` 生成预置 JFFS2，默认只包含 `adb.xil`、`ssh.xil`、`web.xil`、`wifi.xil` 与 `wifi.cfg`，整片刷写后四个默认插件自动加载（`frpc.xil` 不包含在默认固件/userdata/整片镜像中，需另行上传安装）；首次启动仍由 rootfs 播种 `/mnt/userdata/srv/web` 页面与 `web.xil`。
 
 ```sh
 /usr/sbin/plugin-mgr ctl list
