@@ -42,6 +42,7 @@
   pop.innerHTML='<h4><span class="wifi-dot"></span><span>WiFi 已连接</span><span class="wifi-pop-ssid"></span></h4>'+
     '<dl><dt>IP 地址</dt><dd class="wp-ip">—</dd>'+
     '<dt>地址来源</dt><dd class="wp-src">—</dd>'+
+    '<dt>MAC 地址</dt><dd class="wp-mac">—</dd>'+
     '<dt>网关</dt><dd class="wp-gw">—</dd>'+
     '<dt>信号</dt><dd><span class="wifi-pop-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="wp-sig">—</span></dd>'+
     '<dt>信道</dt><dd class="wp-chan">—</dd>'+
@@ -49,7 +50,7 @@
     '<dt>实时速率</dt><dd class="wp-rate"><span class="wp-down">↓ 0 B/s</span><span class="wp-up">↑ 0 B/s</span></dd>'+
     '<dt>累计流量</dt><dd class="wp-total"><span class="wp-down">↓ 0 B</span><span class="wp-up">↑ 0 B</span></dd></dl>'+
     '<p class="wifi-hint">点击图标打开 WiFi 设置</p>'
-  var ssidPop=pop.querySelector('.wifi-pop-ssid'), ipPop=pop.querySelector('.wp-ip'), gwPop=pop.querySelector('.wp-gw'), srcPop=pop.querySelector('.wp-src')
+  var ssidPop=pop.querySelector('.wifi-pop-ssid'), ipPop=pop.querySelector('.wp-ip'), gwPop=pop.querySelector('.wp-gw'), srcPop=pop.querySelector('.wp-src'), macPop=pop.querySelector('.wp-mac')
   var sigPop=pop.querySelector('.wp-sig'), barsPop=pop.querySelector('.wifi-pop-bars'), chanPop=pop.querySelector('.wp-chan'), bssidPop=pop.querySelector('.wp-bssid')
   var downRateEl=pop.querySelector('.wp-rate .wp-down'), upRateEl=pop.querySelector('.wp-rate .wp-up')
   var downTotalEl=pop.querySelector('.wp-total .wp-down'), upTotalEl=pop.querySelector('.wp-total .wp-up')
@@ -141,6 +142,7 @@
     put(ipPop,j.ip||'正在获取 IP…')
     var src=j.ip_source==='dhcp-fallback'?'DHCP（静态 IP 冲突回退）':j.ip_source==='static'?('静态 IP'+(j.static_conflict?'（存在冲突）':'')):j.ip_source==='dhcp'?'DHCP':'—'
     put(srcPop,src)
+    put(macPop,j.mac||'—')
     put(gwPop,j.gateway||'—')
     put(sigPop,hasSig?j.signal+' dBm ('+p+'%)':'—')
     barsPop.className='wifi-pop-bars'+(p==null?'':' '+level(p))

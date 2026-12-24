@@ -150,13 +150,14 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
     try{
       var resp=await fetch('/api/plugin/wifi/api/status',{cache:'no-store'})
       var j=await readJson(resp)
-      if(!j.configured){cur.textContent='当前未配置 WiFi';return}
-      if(String(j.wpa_state||'').toUpperCase()!=='COMPLETED'){cur.textContent='当前 WiFi 未连接（状态：'+(j.wpa_state||'未知')+'）';return}
+      var mac=j.mac?' · 本机 MAC '+j.mac:''
+      if(!j.configured){cur.textContent='当前未配置 WiFi'+mac;return}
+      if(String(j.wpa_state||'').toUpperCase()!=='COMPLETED'){cur.textContent='当前 WiFi 未连接（状态：'+(j.wpa_state||'未知')+'）'+mac;return}
       var src=j.ip_source==='dhcp-fallback'?'DHCP（静态 IP 冲突回退）':j.ip_source==='static'?'静态 IP':'DHCP'
       var line='当前已连接 '+(j.ssid||'')+'：'+(j.ip||'正在获取 IP…')+' · 地址来源：'+src
       if(j.static_conflict)line+=' · 检测到静态 IP 冲突'
       if(j.gateway)line+=' · 网关 '+j.gateway
-      cur.textContent=line
+      cur.textContent=line+mac
     }catch(e){cur.textContent='当前连接状态暂不可用'}
   }
   function notify(data){

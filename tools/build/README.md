@@ -29,7 +29,7 @@ R1869Y/
 - `preview_web.py`：生成 [Web 控制台离线预览](../../docs/plugin-web-preview.html)（`10.11.11.1`、端口 80、mock 4 个本地插件/包目录树/上传/重载/插件配置 GET+POST/文件管理/文件夹大小/目录占用/双环图/插件扩展/闪存分区表，无外链）。
 - `build_plugins_v3.py`：兼容用的旧版插件 staging 生成器（输出 `build/out/plugins/`，不是发布路径；正式打包用 `make_plugin_packages.py`）。
 - `gen_hostkey.py` / `jffs2_scan.py` / `pack_recovery.py`：辅助脚本。
-- `resources/`：`vendor/` 原厂 busybox/uClibc/AIC 固件/库；`prebuilt/` 预编译二进制（`init_v3`、`plugin-mgr` 107,288 B MD5 `ea7ed45ada0f34fc149a6e9c0b33cf1b`、`webd` 96,512 B MD5 `a38286335e8363f05291bc93aa34f6a0`、`plugin-web.zip` 28,604 B MD5 `1695e9d72a09f163de33440ce1c185a8`、`wifi-manage-v3` 98,216 B MD5 `5a3550bea61d56d89876b616fb9b9d80`、dropbear/hostkey 等）；`inputs/v9_base/` 重建基准；`overlay/` rootfs 覆盖文件；`sqfs-ng/` gensquashfs/rdsquashfs。
+- `resources/`：`vendor/` 原厂 busybox/uClibc/AIC 固件/库；`prebuilt/` 预编译二进制（`init_v3`、`plugin-mgr` 107,288 B MD5 `ea7ed45ada0f34fc149a6e9c0b33cf1b`、`webd` 96,512 B MD5 `a38286335e8363f05291bc93aa34f6a0`、`plugin-web.zip` 28,604 B MD5 `1695e9d72a09f163de33440ce1c185a8`、`wifi-manage-v3` 98,568 B MD5 `f9ecd1df0b492d5f1677a067c8bb3cff`、dropbear/hostkey 等）；`inputs/v9_base/` 重建基准；`overlay/` rootfs 覆盖文件；`sqfs-ng/` gensquashfs/rdsquashfs。
 - `src/`：`init_v3.c`、`plugin-mgr.c`、`webd.c`（含 `GET /api/panel/<id>.js`）、`puff.c/puff.h`、`wifi-manage-v3.c`、`adb_libnvram_stub.c`、`swapon.c`、`mtdflash.c`。
 - `src/web/`：新版深色“插件控制台”源文件（`index.html` / `style.css` / `app.js`）：插件管理/系统监控/文件管理三页、通用页面槽位与 `panel.js` 扩展加载器、动态插件设置（`ui.html` iframe srcdoc，高度 `min(66vh,500px)`）、文件管理、双环图与闪存分区表等。
 - `src/plugins/`：`wifi/`（`PLUGIN.CFG`、`run.sh`、`default.cfg`、`panel.js`、`ui.html`、`wifi-manage`、`wpa_supplicant`、`LIB/`）；`web/`（`PLUGIN.CFG` health_port=80、`run.sh`）；`ssh/`（dropbear 与 hostkey、`run.sh`）；`adb/`（`adbd`、`LIB/` 内存版 `libnvram.so`、`run.sh` 日志包装器）。
@@ -44,13 +44,13 @@ R1869Y/
 
 ## 插件版本与包规范
 
-- **版本规则（强制）**：插件版本不得长期停留在 `v1`；每次修改插件（源码/脚本/界面/配置模板/清单/二进制）都必须在 `src/plugins/<id>/PLUGIN.CFG` 提升 `version=`，并重新打包与重建镜像；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节。当前版本：`wifi v3`、`web v5`、`adb v2`、`ssh v1`（未修改）。
+- **版本规则（强制）**：插件版本不得长期停留在 `v1`；每次修改插件（源码/脚本/界面/配置模板/清单/二进制）都必须在 `src/plugins/<id>/PLUGIN.CFG` 提升 `version=`，并重新打包与重建镜像；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节。当前版本：`wifi v4`、`web v5`、`adb v2`、`ssh v1`（未修改）。
 - 格式：128 字节头（`XIL1869Y`、flags bit0=raw DEFLATE、未压缩/存储 payload 大小、双 SHA-256）+ UTF-8 清单（`system=R1869Y`、`cfg=1`/`cfg_default=...`）+ payload；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md)。
 - 存放：仅本地 `/mnt/userdata/plugins/<名字>.xil` + 同名 `.cfg`；旧本地目录 `/mnt/userdata/srv/plugins/<ID>/` 与 `/mnt/userdata/srv/packages` 已移除；**已取消 U 盘 mass_storage**，`plugin-mgr` 不再扫描 U 盘。
 - 加载：解包到 `/tmp/plugins/<ID>/` 并快照 `.cfg`；设置 `PLUGIN_DIR`/`PLUGIN_CFG`/`PLUGIN_CFG_DISK`、`PLUGIN_CACHE`/`PLUGIN_TMPDIR`/`TMPDIR`/`TMP`/`TEMP`=`/mnt/userdata/cache/<ID>`；`cfg=1` 缺失时自动生成默认 `.cfg` 写入 `/mnt/userdata/plugins/<名字>.cfg`；每插件 cache 配额 128 KiB，约每 1 秒检查，超限按 mtime 删最旧文件，卸载/移除时删除 cache 目录。
 - 配置与更新：Web `GET/POST /api/config?id=` 或 `ctl GETCFG/SETCFG` 读写 `/mnt/userdata/plugins/<id>.cfg`（≤8 KiB），保存只置 `has_update`；`ctl reload <ID>` 或 Web 重载/保存并重载才重新加载并重启（5 秒试用/健康检查失败回滚）；Web 上传已运行插件返回 `pending=true`。
 - 插件设置/扩展：包内 `ui.html` → 面板显示“插件设置”并加载自带界面（`/api/plugin/<id>/...` 代理到 `/tmp/run/plugin-<id>.sock`）；根目录 `panel.js` → 面板经 `/api/panel/<id>.js` 读取暂存脚本并传入通用 API（`api.mount` 挂载槽位/任意 CSS 选择器、`api.style`、`api.on`、`api.openSettings`、`api.onCleanup`；插件停止/重载/移除自动清理）。面板不包含插件专属逻辑。
-- WiFi 插件：`wifi-manage` 启动时对 `/dev/wifi_device` 执行 `ioctl(fd, 1UL, 0)` 创建 `wlan0`/`wlan0-vxd`；清单 `cfg=1`/`cfg_default=default.cfg`；配置有效时启动 `wpa_supplicant -Dnl80211`；默认 `ip_mode=dhcp` 启动 `udhcpc`，`ip_mode=static` 首次关联后用 AF_PACKET ARP Probe 探测静态 IP 冲突，无冲突配置静态 IP/掩码/网关/DNS，冲突且 `conflict_fallback=1`（默认）本次运行回退 DHCP，`conflict_fallback=0` 强制静态；未配置时以无 network 的扫描配置保持 `wpa_supplicant` 运行供扫描；内置 UNIX socket 服务提供 `ui.html`、`/api/scan`（ATTACH 等待扫描完成、双遍合并、90 秒缓存）与 `/api/status`（wpa STATUS/SIGNAL_POLL、接口 IP/掩码/网关、进程状态、`/proc/net/dev` 的 `rx_bytes/tx_bytes/rx_packets/tx_packets`、`ip_mode/ip_source/static_*/conflict_fallback/static_conflict/static_fallback_active`），`panel.js` 以 2.5 秒轮询在右上角显示图标并在悬浮卡片展示连接信息、地址来源与实时/累计流量；WiFi 日志合并到 `/tmp/log/plugin-wifi.log`。
+- WiFi 插件：`wifi-manage` 启动时对 `/dev/wifi_device` 执行 `ioctl(fd, 1UL, 0)` 创建 `wlan0`/`wlan0-vxd`；清单 `cfg=1`/`cfg_default=default.cfg`；配置有效时启动 `wpa_supplicant -Dnl80211`；默认 `ip_mode=dhcp` 启动 `udhcpc`，`ip_mode=static` 首次关联后用 AF_PACKET ARP Probe 探测静态 IP 冲突，无冲突配置静态 IP/掩码/网关/DNS，冲突且 `conflict_fallback=1`（默认）本次运行回退 DHCP，`conflict_fallback=0` 强制静态；未配置时以无 network 的扫描配置保持 `wpa_supplicant` 运行供扫描；内置 UNIX socket 服务提供 `ui.html`、`/api/scan`（ATTACH 等待扫描完成、双遍合并、90 秒缓存）与 `/api/status`（wpa STATUS/SIGNAL_POLL、接口 IP/掩码/网关、进程状态、`/proc/net/dev` 的 `rx_bytes/tx_bytes/rx_packets/tx_packets`、`ip_mode/ip_source/static_*/conflict_fallback/static_conflict/static_fallback_active/mac`），`panel.js` 以 2.5 秒轮询在右上角显示图标并在悬浮卡片展示连接信息、地址来源、MAC 地址与实时/累计流量；WiFi 日志合并到 `/tmp/log/plugin-wifi.log`。
 - ADB 插件：`run.sh` 包装 `adbd` 并记录启动/`/dev/android_adb`/USB gadget 状态/停止到 `/tmp/log/plugin-adb.log`，`/tmp/adb.log` 软链到该日志；`LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B）。
 
 ## 插件控制台与 WEB 端口
@@ -79,8 +79,8 @@ python .\tools\build\preview_web.py
 - `mtd2_uboot_stock_160k.bin`（`8edf4b305ae84497e3011dc47b4bf257`）
 - `mtd3_imagefs_merged_3904k.bin`（`b338e268ddb75f8999dcabf4483a8056`）
 - `mtd4_rootfs_clean_576k.bin`（576K / 18 块 / 589,824 B；SquashFS 577,536 B / 564.0 KiB / 97.9%；当前 MD5 `687ae1552fb7886c7e5c5cb3f7cec7ab`）
-- `mtd5_userdata_default_3488k.bin`（3488K / 109 块 / 3,571,712 B；JFFS2 预置 4 个默认插件包 + `wifi.cfg`；当前 MD5 `a749800c8265a0135573e13dd6d717c1`）
-- `flash_v10_full_8MiB.bin`（当前 MD5 `9391f61ac6702ca25b1a180bbeeebdb9`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB）、`checksums.txt`
+- `mtd5_userdata_default_3488k.bin`（3488K / 109 块 / 3,571,712 B；JFFS2 预置 4 个默认插件包 + `wifi.cfg`；当前 MD5 `6b9a0ac28ebcb995ba22cfb3ff417200`）
+- `flash_v10_full_8MiB.bin`（当前 MD5 `9155383c203d068ee3c19754b8077324`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB）、`checksums.txt`
 
 `make_rootfs_v3.py` 每次运行会改变 `/etc/shadow` salt 从而改变 rootfs md5（默认密码 `r1869y`）；当前发布副本在 `release/v10/`。
 

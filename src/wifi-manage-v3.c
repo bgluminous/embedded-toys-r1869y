@@ -1326,6 +1326,22 @@ static void status_iface_ipv4(char *ip, size_t ipsz, char *mask, size_t masksz, 
     close(fd);
 }
 
+static void status_iface_mac(char *mac, size_t macsz)
+{
+    if (macsz) mac[0] = 0;
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return;
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", P_IFACE);
+    if (ioctl(fd, SIOCGIFHWADDR, &ifr) == 0) {
+        const unsigned char *h = (const unsigned char *)ifr.ifr_hwaddr.sa_data;
+        snprintf(mac, macsz, "%02X:%02X:%02X:%02X:%02X:%02X",
+                 h[0], h[1], h[2], h[3], h[4], h[5]);
+    }
+    close(fd);
+}
+
 static void status_iface_gateway(char *gw, size_t gwsz)
 {
     if (gwsz) gw[0] = 0;
@@ -1408,11 +1424,12 @@ static void ui_handle_status(int fd, int head_only)
             if (!freq && status_kv(line, "FREQUENCY", tmp, sizeof(tmp))) freq = atoi(tmp);
         }
     }
-    char ifip[40] = "", ifmask[40] = "", gw[40] = "", ip[40] = "";
+    char ifip[40] = "", ifmask[40] = "", gw[40] = "", ip[40] = "", ifmac[24] = "";
     status_iface_ipv4(ifip, sizeof(ifip), ifmask, sizeof(ifmask), &ifup);
     if (ifip[0]) snprintf(ip, sizeof(ip), "%s", ifip);
     else if (wpa_ip[0]) snprintf(ip, sizeof(ip), "%s", wpa_ip);
     status_iface_gateway(gw, sizeof(gw));
+    status_iface_mac(ifmac, sizeof(ifmac));
     unsigned long long rx_bytes = 0, tx_bytes = 0, rx_packets = 0, tx_packets = 0;
     status_iface_netdev(&rx_bytes, &tx_bytes, &rx_packets, &tx_packets);
     int iface_ok = status_iface_present();
@@ -1455,6 +1472,8 @@ static void ui_handle_status(int fd, int head_only)
     sb_puts(&b, ",\"iface\":");
     sb_json_str(&b, P_IFACE);
     sb_printf(&b, ",\"iface_exists\":%s,\"iface_up\":%s", iface_ok ? "true" : "false", ifup ? "true" : "false");
+    sb_puts(&b, ",\"mac\":");
+    sb_json_str(&b, ifmac);
     sb_printf(&b, ",\"wpa_running\":%s,\"udhcpc_running\":%s", wpa_ok ? "true" : "false", dhc_ok ? "true" : "false");
     sb_puts(&b, ",\"wpa_state\":");
     sb_json_str(&b, wpa_state);
