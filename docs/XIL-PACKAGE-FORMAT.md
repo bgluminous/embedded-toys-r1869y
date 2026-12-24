@@ -136,7 +136,7 @@ ADB 包内 `LIB/libnvram.so` 为 `tools/build/src/adb_libnvram_stub.c` 编译的
 
 插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil`）；ID 匹配与状态查询不区分大小写。
 
-`tools/build/make_plugin_packages.py` 生成 `plugins/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前：wifi **467,320** / ssh 240,653 / adb 51,647 / web **47,152** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`ui.html` 14,062 B 与 `wifi-manage` 63,672 B，清单 `cfg=1`/`cfg_default=default.cfg`；`web` 包内含 `webd` 85,652 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用与通用插件 UI 代理 API）。
+`tools/build/make_plugin_packages.py` 生成 `plugins/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前：wifi **468,486** / ssh 240,653 / adb 51,647 / web **47,152** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`ui.html` 14,062 B 与 `wifi-manage` 65,904 B，清单 `cfg=1`/`cfg_default=default.cfg`；`web` 包内含 `webd` 85,652 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用与通用插件 UI 代理 API）。
 
 ```sh
 /usr/sbin/plugin-mgr ctl list

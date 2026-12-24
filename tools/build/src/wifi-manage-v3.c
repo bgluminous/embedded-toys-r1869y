@@ -630,6 +630,7 @@ struct wifi_ap {
     int signal;
     char key_mgmt[16];
     char security[16];
+    long long seen_ms;
 };
 
 struct sbuf { char *p; size_t len, cap; int oom; };
@@ -763,6 +764,94 @@ static int wifi_ctrl_cmd(const char *cmd, char *out, size_t outsz)
     return rc;
 }
 
+/* Scan-completion monitor ("ATTACH" on wpa_supplicant's ctrl interface).
+ * SCAN_RESULTS starts receiving BSS entries while the scan is still running;
+ * waiting for CTRL-EVENT-SCAN-RESULTS avoids showing partial AP lists.
+ * A single active scan also occasionally misses an AP (driver/RF timing), so
+ * each refresh performs WIFI_SCAN_PASSES scans and merges the results. */
+#define WIFI_SCAN_PASSES 2
+#define WIFI_SCAN_CACHE_MS 90000LL
+static int scan_mon_fd = -1;
+static int scan_pending = 0;
+static long long scan_started_ms = 0;
+static struct wifi_ap g_scan_aps[WIFI_SCAN_MAX];
+static int g_scan_count = 0;
+static int g_scan_pass = 0;
+static void scan_collect_results(void);
+
+static void scan_mon_close(void)
+{
+    if (scan_mon_fd >= 0) {
+        close(scan_mon_fd);
+        scan_mon_fd = -1;
+    }
+    char path[64];
+    snprintf(path, sizeof(path), "/tmp/wifimanage_wpa_mon_%d", (int)getpid());
+    unlink(path);
+}
+
+static int scan_mon_attach(void)
+{
+    scan_mon_close();
+    int fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+    if (fd < 0) return -1;
+    struct sockaddr_un local, dest;
+    memset(&local, 0, sizeof(local));
+    local.sun_family = AF_UNIX;
+    snprintf(local.sun_path, sizeof(local.sun_path), "/tmp/wifimanage_wpa_mon_%d", (int)getpid());
+    unlink(local.sun_path);
+    if (bind(fd, (struct sockaddr *)&local, sizeof(local)) != 0) {
+        close(fd);
+        return -1;
+    }
+    memset(&dest, 0, sizeof(dest));
+    dest.sun_family = AF_UNIX;
+    snprintf(dest.sun_path, sizeof(dest.sun_path), "%s", WIFI_CTRL_SOCK);
+    struct timeval tv;
+    tv.tv_sec = 2;
+    tv.tv_usec = 0;
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
+    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof(tv));
+    if (connect(fd, (struct sockaddr *)&dest, sizeof(dest)) != 0) goto fail;
+    if (send(fd, "ATTACH", 6, 0) != 6) goto fail;
+    char resp[256];
+    ssize_t n;
+    do { n = recv(fd, resp, sizeof(resp) - 1, 0); } while (n < 0 && errno == EINTR);
+    if (n <= 0) goto fail;
+    resp[n] = 0;
+    if (strncmp(resp, "OK", 2) != 0) goto fail;
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl >= 0) fcntl(fd, F_SETFL, fl | O_NONBLOCK);
+    scan_mon_fd = fd;
+    return 0;
+fail:
+    close(fd);
+    unlink(local.sun_path);
+    return -1;
+}
+
+static void scan_mon_drain(void)
+{
+    if (scan_mon_fd < 0) return;
+    for (;;) {
+        char ev[1024];
+        ssize_t n = recv(scan_mon_fd, ev, sizeof(ev) - 1, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            if (errno == EAGAIN || errno == EWOULDBLOCK) break;
+            if (errno == ECONNREFUSED || errno == ENOTCONN) {
+                wlog("wpa monitor lost: %s", strerror(errno));
+                scan_pending = 0;
+            }
+            break;
+        }
+        if (n == 0) break;
+        ev[n] = 0;
+        if (scan_pending && strstr(ev, "CTRL-EVENT-SCAN-RESULTS"))
+            scan_collect_results();
+    }
+}
+
 /* Map wpa_supplicant scan flags (e.g. "[WPA2-PSK+SAE-CCMP][ESS]") to the
  * key_mgmt values accepted by wifi.cfg / wifi-manage. */
 static void wifi_classify_flags(const char *flags, char *km, size_t kmsz, char *sec, size_t secsz)
@@ -846,24 +935,58 @@ static int wifi_parse_scan_line(char *line, struct wifi_ap *ap)
     return 0;
 }
 
-/* One row per SSID (strongest BSS wins); empty/hidden SSIDs are skipped. */
-static void wifi_scan_add(struct wifi_ap *aps, int *count, const struct wifi_ap *ap)
-{
-    for (int i = 0; i < *count; i++) {
-        if (!strcmp(aps[i].ssid, ap->ssid)) {
-            if (ap->signal > aps[i].signal) aps[i] = *ap;
-            return;
-        }
-    }
-    if (*count < WIFI_SCAN_MAX) aps[(*count)++] = *ap;
-}
-
 static int wifi_ap_cmp(const void *a, const void *b)
 {
     const struct wifi_ap *x = (const struct wifi_ap *)a;
     const struct wifi_ap *y = (const struct wifi_ap *)b;
     if (x->signal != y->signal) return y->signal - x->signal;
     return strcmp(x->ssid, y->ssid);
+}
+
+/* Called when wpa_supplicant reports CTRL-EVENT-SCAN-RESULTS: merge the
+ * just-finished pass into g_scan_aps and trigger the next pass, or finish. */
+static void scan_collect_results(void)
+{
+    const size_t cap = 32768;
+    long long now = now_ms();
+    char *resp = malloc(cap);
+    if (resp && wifi_ctrl_cmd("SCAN_RESULTS", resp, cap) == 0 &&
+        strncmp(resp, "FAIL", 4) != 0) {
+        char *save = NULL;
+        for (char *line = strtok_r(resp, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+            struct wifi_ap ap;
+            if (wifi_parse_scan_line(line, &ap) != 0) continue;
+            ap.seen_ms = now;
+            int found = 0;
+            for (int i = 0; i < g_scan_count; i++) {
+                if (!strcmp(g_scan_aps[i].ssid, ap.ssid)) {
+                    g_scan_aps[i] = ap;
+                    found = 1;
+                    break;
+                }
+            }
+            if (!found && g_scan_count < WIFI_SCAN_MAX) g_scan_aps[g_scan_count++] = ap;
+        }
+    }
+    free(resp);
+    if (g_scan_pass < WIFI_SCAN_PASSES) {
+        g_scan_pass++;
+        char resp2[256];
+        if (wifi_ctrl_cmd("SCAN", resp2, sizeof(resp2)) == 0 &&
+            (strncmp(resp2, "OK", 2) == 0 || strncmp(resp2, "FAIL-BUSY", 9) == 0))
+            return; /* wait for the next CTRL-EVENT-SCAN-RESULTS */
+        wlog("next scan pass failed");
+    }
+    /* Keep recently seen APs that this scan(s) missed (driver/RF timing can
+     * miss an AP on one scan); drop entries not seen for WIFI_SCAN_CACHE_MS. */
+    int keep = 0;
+    for (int i = 0; i < g_scan_count; i++) {
+        if (g_scan_aps[i].seen_ms && now - g_scan_aps[i].seen_ms <= WIFI_SCAN_CACHE_MS)
+            g_scan_aps[keep++] = g_scan_aps[i];
+    }
+    g_scan_count = keep;
+    qsort(g_scan_aps, (size_t)g_scan_count, sizeof(*g_scan_aps), wifi_ap_cmp);
+    scan_pending = 0;
 }
 
 static int ui_query_param(const char *query, const char *key, char *out, size_t outsz)
@@ -903,12 +1026,32 @@ static void ui_handle_scan(int fd, const char *query, int head_only)
     }
     if (!strcasecmp(action, "start")) {
         char resp[512];
+        scan_pending = 0;
+        if (scan_mon_attach() != 0) {
+            ui_json_reply(fd, 503, WIFI_NOT_READY_JSON, head_only);
+            return;
+        }
+        scan_mon_drain(); /* drop stale events before starting our scan */
+        long long now = now_ms();
+        int keep = 0;
+        for (int i = 0; i < g_scan_count; i++) {
+            if (g_scan_aps[i].seen_ms && now - g_scan_aps[i].seen_ms <= WIFI_SCAN_CACHE_MS)
+                g_scan_aps[keep++] = g_scan_aps[i];
+        }
+        g_scan_count = keep;
+        g_scan_pass = 1;
+        scan_pending = 1;
+        scan_started_ms = now;
         if (wifi_ctrl_cmd("BSS_FLUSH 0", resp, sizeof(resp)) != 0 ||
             wifi_ctrl_cmd("SCAN", resp, sizeof(resp)) != 0) {
+            scan_pending = 0;
+            scan_mon_close();
             ui_json_reply(fd, 503, WIFI_NOT_READY_JSON, head_only);
             return;
         }
         if (strncmp(resp, "OK", 2) != 0 && strncmp(resp, "FAIL-BUSY", 9) != 0) {
+            scan_pending = 0;
+            scan_mon_close();
             ui_json_reply(fd, 502, "{\"ok\":false,\"error\":\"启动 WiFi 扫描失败\"}", head_only);
             return;
         }
@@ -916,55 +1059,38 @@ static void ui_handle_scan(int fd, const char *query, int head_only)
         return;
     }
     if (!strcasecmp(action, "results")) {
-        const size_t cap = 32768;
-        char *resp = malloc(cap);
-        struct wifi_ap *aps = calloc(WIFI_SCAN_MAX, sizeof(*aps));
-        if (!resp || !aps) {
-            free(resp);
-            free(aps);
-            ui_json_reply(fd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
-            return;
+        scan_mon_drain();
+        if (scan_pending && now_ms() - scan_started_ms > 6000) {
+            scan_pending = 0;
+            long long now = now_ms();
+            int keep = 0;
+            for (int i = 0; i < g_scan_count; i++) {
+                if (g_scan_aps[i].seen_ms && now - g_scan_aps[i].seen_ms <= WIFI_SCAN_CACHE_MS)
+                    g_scan_aps[keep++] = g_scan_aps[i];
+            }
+            g_scan_count = keep;
+            qsort(g_scan_aps, (size_t)g_scan_count, sizeof(*g_scan_aps), wifi_ap_cmp);
         }
-        if (wifi_ctrl_cmd("SCAN_RESULTS", resp, cap) != 0) {
-            free(resp);
-            free(aps);
-            ui_json_reply(fd, 503, WIFI_NOT_READY_JSON, head_only);
-            return;
-        }
-        if (strncmp(resp, "FAIL", 4) == 0) {
-            free(resp);
-            free(aps);
-            ui_json_reply(fd, 502, "{\"ok\":false,\"error\":\"读取 WiFi 扫描结果失败\"}", head_only);
-            return;
-        }
-        int n = 0;
-        char *save = NULL;
-        for (char *line = strtok_r(resp, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
-            struct wifi_ap ap;
-            if (wifi_parse_scan_line(line, &ap) == 0) wifi_scan_add(aps, &n, &ap);
-        }
-        qsort(aps, (size_t)n, sizeof(*aps), wifi_ap_cmp);
         struct sbuf b;
         memset(&b, 0, sizeof(b));
-        sb_puts(&b, "{\"ok\":true,\"results\":[");
-        for (int i = 0; i < n; i++) {
+        sb_puts(&b, scan_pending ? "{\"ok\":true,\"scanning\":true,\"results\":["
+                                 : "{\"ok\":true,\"scanning\":false,\"results\":[");
+        for (int i = 0; i < g_scan_count; i++) {
             if (i) sb_puts(&b, ",");
             sb_puts(&b, "{\"ssid\":");
-            sb_json_str(&b, aps[i].ssid);
+            sb_json_str(&b, g_scan_aps[i].ssid);
             sb_puts(&b, ",\"bssid\":");
-            sb_json_str(&b, aps[i].bssid);
-            sb_printf(&b, ",\"freq\":%d,\"signal\":%d,\"security\":", aps[i].freq, aps[i].signal);
-            sb_json_str(&b, aps[i].security);
+            sb_json_str(&b, g_scan_aps[i].bssid);
+            sb_printf(&b, ",\"freq\":%d,\"signal\":%d,\"security\":", g_scan_aps[i].freq, g_scan_aps[i].signal);
+            sb_json_str(&b, g_scan_aps[i].security);
             sb_puts(&b, ",\"key_mgmt\":");
-            sb_json_str(&b, aps[i].key_mgmt);
+            sb_json_str(&b, g_scan_aps[i].key_mgmt);
             sb_puts(&b, "}");
         }
         sb_puts(&b, "]}");
         if (b.oom) ui_json_reply(fd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
         else ui_json_reply(fd, 200, b.p, head_only);
         free(b.p);
-        free(resp);
-        free(aps);
         return;
     }
     ui_json_reply(fd, 400, "{\"ok\":false,\"error\":\"invalid scan action\"}", head_only);
@@ -1491,16 +1617,27 @@ int main(int argc, char **argv)
             }
         }
         if (ui_fd >= 0) {
-            struct pollfd pfd;
-            pfd.fd = ui_fd;
-            pfd.events = POLLIN;
-            pfd.revents = 0;
-            int pr = poll(&pfd, 1, (int)POLL_MS);
-            if (pr > 0 && (pfd.revents & POLLIN)) {
-                int cfd = accept(ui_fd, NULL, NULL);
-                if (cfd >= 0) {
-                    ui_handle_client(cfd);
-                    close(cfd);
+            struct pollfd pfds[2];
+            pfds[0].fd = ui_fd;
+            pfds[0].events = POLLIN;
+            pfds[0].revents = 0;
+            int nfds = 1;
+            if (scan_mon_fd >= 0) {
+                pfds[1].fd = scan_mon_fd;
+                pfds[1].events = POLLIN;
+                pfds[1].revents = 0;
+                nfds = 2;
+            }
+            int pr = poll(pfds, (nfds_t)nfds, (int)POLL_MS);
+            if (pr > 0) {
+                if (nfds == 2 && (pfds[1].revents & (POLLIN | POLLERR | POLLHUP)))
+                    scan_mon_drain();
+                if (pfds[0].revents & POLLIN) {
+                    int cfd = accept(ui_fd, NULL, NULL);
+                    if (cfd >= 0) {
+                        ui_handle_client(cfd);
+                        close(cfd);
+                    }
                 }
             }
         } else {
@@ -1508,6 +1645,7 @@ int main(int argc, char **argv)
         }
     }
 
+    scan_mon_close();
     if (ui_fd >= 0) {
         close(ui_fd);
         unlink(P_UI_SOCK);

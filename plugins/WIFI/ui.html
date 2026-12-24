@@ -251,8 +251,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
           var r=await readJson(await fetch('/api/plugin/wifi/api/scan?action=results',{cache:'no-store'}))
           if(st.dead)return
           var nets=(r.results||[]).slice().sort(function(a,b){return b.signal-a.signal})
-          if(nets.length||Date.now()>=deadline){setScanning(false);render(nets);return}
-          st.timer=setTimeout(poll,450)
+          if(!r.scanning||Date.now()>=deadline){setScanning(false);render(nets);return}
+          st.timer=setTimeout(poll,400)
         }catch(e){fail(e)}
       }
       st.timer=setTimeout(poll,500)
