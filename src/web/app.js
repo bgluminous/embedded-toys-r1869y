@@ -60,7 +60,7 @@ for(let n of document.querySelectorAll('[data-i]')){
 $('address').textContent=location.host
 const modal=$('modal'), content=$('content'), list=$('list'), search=$('search'), tabs=[...$('tabs').children]
 const labels={running:'运行中',disabled:'已禁用',stopped:'已停止',failed:'加载失败',backoff:'退避重试',starting:'启动中',
-  stop:'停止',start:'启动',restart:'重启',reload:'重载',disable:'禁用',enable:'启用',uninstall:'卸载',scan:'扫描插件源',upload:'上传 .xil'}
+  stop:'停止',start:'启动',restart:'重启',reload:'重载',disable:'禁用',enable:'启用','autostart-on':'开启自动启动','autostart-off':'关闭自动启动',uninstall:'卸载',scan:'扫描插件源',upload:'上传 .xil'}
 const info={web:'Web 管理服务',ssh:'远程终端',wifi:'无线网络',adb:'Android 调试桥'}
 const services={http:'web',dns:'network',ddns:'network',mqtt:'network',ntp:'clock',vpn:'vpn',proxy:'relay',frpc:'relay',sftp:'folder',syslog:'log',netmon:'monitor',uart:'usb'}
 function fileIcon(e){
@@ -463,7 +463,12 @@ function makeRow(p,row){
   add(pidCell,'span')
   add(pidCell,'small','','mem')
   let pkgCell=add(row,'td',p.pkg_size?bytes(p.pkg_size):'—')
-  add(row,'td',p.autostart?'是':'否')
+  let autoCell=add(row,'td')
+  let autoBtn=btn(autoCell,'',()=>ask(row.plugin,row.plugin.autostart?'autostart-off':'autostart-on'),'autostart')
+  autoBtn.setAttribute('role','switch')
+  autoBtn.setAttribute('aria-label','自动启动 '+id)
+  autoBtn.title='点击切换自动启动（开机/加载时是否自动运行）'
+  row.autostart=autoBtn
   add(row,'td')
   let toggle=btn(add(row,'td'),'',()=>ask(row.plugin,row.plugin.enabled?'disable':'enable'),'switch')
   toggle.setAttribute('role','switch')
@@ -498,6 +503,7 @@ function render(data){
       row.sig=sig
       row.plugin=p
       let [,version,state,pidCell,pkgCell,,fails,toggle]=row.cells
+      let autoBtn=row.autostart
       let badge=state.firstChild
       version.title=p.version
       badge.className='state '+p.state
@@ -507,6 +513,8 @@ function render(data){
       put(pidCell.lastChild,p.mem_kb>0?kb(p.mem_kb):p.pid>0?'0 KiB':'')
       pidCell.lastChild.style.color=p.mem_kb>0?pluginColor(p.id):''
       put(pkgCell,p.pkg_size?bytes(p.pkg_size):'—')
+      put(autoBtn,p.autostart?'是':'否')
+      autoBtn.setAttribute('aria-checked',p.autostart?'true':'false')
       put(fails,String(p.fails||0))
       fails.className=p.fails?'danger':''
       toggle.firstChild.setAttribute('aria-checked',p.enabled)
@@ -587,6 +595,7 @@ $('help').onclick=()=>{
     '插件包与配置统一保存在设备本地 /mnt/userdata/plugins/：<名字>.xil + 同名 <名字>.cfg；通过 Web 上传/更新/设置，USB 只提供 RNDIS + ADB，不再挂载 U 盘。',
     '启用时解包并解压 .xil、把 .cfg 快照到内存；之后改磁盘上的 .xil/.cfg 不影响正在运行的版本，网页显示“磁盘有更新”。',
     '更新后点击“重载”/“重载到最新版”读取磁盘最新 .xil/.cfg 并重启；5 秒试用或健康检查失败自动回滚。停止仅本次生效；禁用后重新启用会加载最新版。',
+    '自动启动列可点击切换（是/否）：关闭后设备开机、重新启用或异常退出后不会自动拉起；当前正在运行的实例不受影响（重载/更新后仍继续运行），可随时手动“启动”或停止。该设置持久保存在 userdata，并优先于插件包清单 autostart。',
     '.xil 是 R1869Y 专用插件包（XIL1869Y + system=R1869Y；支持 raw DEFLATE 压缩，启用时内存解压），其他项目的 .xil 会被拒绝；最大 2 MiB。清单 cfg=1 表示需要 .cfg，缺失时启用自动生成默认配置；插件 ID 和包名统一使用小写。',
     '插件设置：插件包内带 ui.html 的插件由面板动态显示“插件设置”并加载插件自带的设置界面（界面与扫描等逻辑都在插件里，面板只做通用代理）；其他 cfg=1 插件显示文本配置编辑器。保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
     '插件界面扩展：运行中的本地插件包可在根目录附带 panel.js，面板通过 /api/panel/<id>.js 加载并传入通用 API（api.mount 挂载到 header-left、header-right、plugins-bar、files-bar、page-top、page-bottom、footer 等位置或任意 CSS 选择器，api.style 注入样式，api.on 监听 plugins/view/connection/system 事件，api.openSettings 打开插件设置，并自动清理挂载节点与清理函数）。例如 WiFi 插件在连上 WiFi 后于右上角显示状态图标，悬浮卡片展示 SSID、IP、网关、信号、信道、实时速率与累计流量，点击可直接打开 WiFi 设置；后续插件需要显示信息均沿用同一机制，面板不加入插件专属逻辑。',
@@ -1194,12 +1203,13 @@ $('finput').onchange=()=>{let fs=[...$('finput').files];$('finput').value='';if(
 
 function ask(p,cmd){
   if(busy)return
-  if(cmd=='enable'||cmd=='start')return execute(cmd,p)
+  if(cmd=='enable'||cmd=='start'||cmd=='autostart-on')return execute(cmd,p)
   let title=labels[cmd]+ ' '+p.id
   popup('确认'+title+'？')
   add(content,'p',{
     stop:'仅本次停止，重启设备后按启动配置执行。',
     disable:'插件将停止，重启设备后仍禁用。',
+    'autostart-off':'关闭自动启动后，重启设备、重新启用或异常退出后不会自动拉起；当前正在运行的实例不受影响，可随时手动启动或停止。',
     restart:'重启将短暂中断服务，并使用当前已加载到内存的版本（不读取磁盘更新）。',
     reload:'将从磁盘重新读取插件包（.xil）和配置（.cfg），然后重启插件。加载失败时保留原版本。',
     uninstall:'将停止插件并删除本地 <ID>.xil 与同名 .cfg（或本地插件目录），此操作无法撤销。'
@@ -1330,9 +1340,12 @@ async function execute(cmd,p){
   try{
     await pending.list
     if(p&&(!online||find(id)!==p))return toast('请刷新插件状态后重试',true)
-    let data=await request('action',new URLSearchParams(id?{action:cmd,id}:{action:cmd}))
+    let au=cmd=='autostart-on'||cmd=='autostart-off'
+    let params=id?{action:au?'autostart':cmd,id}:{action:cmd}
+    if(au)params.value=cmd=='autostart-on'?'1':'0'
+    let data=await request('action',new URLSearchParams(params))
     if(id==channel.value&&cmd!='uninstall'&&auto)poll('log')
-    toast(id?(cmd=='reload'?'已重载 '+id+'，加载磁盘最新版':labels[cmd]+' '+id+' 的请求已完成'):'扫描完成，共 '+(data.plugins??plugins.length)+' 个插件')
+    toast(id?(au?(cmd=='autostart-on'?'已开启 ':'已关闭 ')+id+' 自动启动':cmd=='reload'?'已重载 '+id+'，加载磁盘最新版':labels[cmd]+' '+id+' 的请求已完成'):'扫描完成，共 '+(data.plugins??plugins.length)+' 个插件')
   }catch(e){
     toast(e.name=='Error'?e.message:self?'web 连接中断，正在尝试重连':'无法确认操作结果',true)
   }finally{

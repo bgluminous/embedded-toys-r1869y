@@ -107,6 +107,10 @@ tr>:last-child{padding-right:18px}
 .switch:before{content:"";width:12px;height:12px;border-radius:50%;background:#c8cdd3;transition:transform .2s}
 .switch[aria-checked=true]{background:var(--mint)}
 .switch[aria-checked=true]:before{transform:translateX(13px);background:#102920}
+.autostart{margin:auto;min-width:36px;padding:2px 8px;border:1px solid var(--line);border-radius:9px;background:#1a1f22;color:var(--muted);font-size:12px;line-height:16px}
+.autostart[aria-checked=true]{color:var(--mint);border-color:#2b5a49;background:#13241e}
+.autostart:hover{background:#ffffff0d}
+.autostart:active{transform:scale(.96)}
 .op,.fops{justify-content:flex-end;gap:2px;white-space:nowrap;color:#c4ccd1}
 .op button,.fops button{width:30px;height:32px;flex:none}
 #empty,#error{padding:23px;text-align:center}

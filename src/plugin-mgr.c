@@ -1319,9 +1319,11 @@ static int parse_cfg(char *text, struct cfg *c)
 }
 
 /* ------------------------------------------------------------------ */
-/* persistent enable/disable state (in userdata)                      */
+/* persistent enable/disable + autostart override state (in userdata)  */
+/* Format: id=ENABLED or id=ENABLED:AUTOSTART_OVERRIDE (0/1).           */
+/* Missing override means use the package manifest autostart value.    */
 /* ------------------------------------------------------------------ */
-struct state_ent { char id[24]; int enabled; };
+struct state_ent { char id[24]; int enabled; int autostart; };
 static struct state_ent g_state[MAX_STATE];
 static int g_nstate = 0;
 
@@ -1332,22 +1334,43 @@ static struct state_ent *state_find(const char *id)
     return NULL;
 }
 
+static struct state_ent *state_ensure(const char *id)
+{
+    struct state_ent *e = state_find(id);
+    if (e) return e;
+    if (g_nstate >= MAX_STATE) return NULL;
+    e = &g_state[g_nstate++];
+    memset(e, 0, sizeof(*e));
+    snprintf(e->id, sizeof(e->id), "%s", id);
+    e->enabled = 1;
+    e->autostart = -1; /* no override: use manifest value */
+    return e;
+}
+
 static int state_enabled(const char *id)
 {
     struct state_ent *e = state_find(id);
     return e ? e->enabled : 1;
 }
 
-static void state_set(const char *id, int en)
+static int state_autostart(const char *id)
 {
     struct state_ent *e = state_find(id);
-    if (!e) {
-        if (g_nstate >= MAX_STATE) return;
-        e = &g_state[g_nstate++];
-        memset(e, 0, sizeof(*e));
-        snprintf(e->id, sizeof(e->id), "%s", id);
-    }
+    return e ? e->autostart : -1;
+}
+
+static void state_set(const char *id, int en)
+{
+    struct state_ent *e = state_ensure(id);
+    if (!e) return;
     e->enabled = en ? 1 : 0;
+}
+
+static void state_set_autostart(const char *id, int au)
+{
+    struct state_ent *e = state_ensure(id);
+    if (!e) return;
+    e->autostart = (au < 0) ? -1 : (au ? 1 : 0);
 }
 
 static void state_load(void)
@@ -1362,7 +1385,19 @@ static void state_load(void)
         char *id = trim(line);
         char *val = trim(eq + 1);
         if (!id[0] || strlen(id) >= 24) continue;
-        state_set(id, atoi(val) ? 1 : 0);
+        int en = atoi(val) ? 1 : 0;
+        int au = -1;
+        char *colon = strchr(val, ':');
+        if (colon) {
+            *colon = 0;
+            char *av = trim(colon + 1);
+            if (!strcmp(av, "0")) au = 0;
+            else if (!strcmp(av, "1")) au = 1;
+        }
+        struct state_ent *e = state_ensure(id);
+        if (!e) continue;
+        e->enabled = en;
+        e->autostart = au;
     }
     fclose(f);
 }
@@ -1374,8 +1409,12 @@ static void state_save(void)
     snprintf(tmp, sizeof(tmp), "%s.tmp", STATE_PATH);
     FILE *f = fopen(tmp, "w");
     if (!f) return;
-    for (int i = 0; i < g_nstate; i++)
-        fprintf(f, "%s=%d\n", g_state[i].id, g_state[i].enabled);
+    for (int i = 0; i < g_nstate; i++) {
+        if (g_state[i].autostart >= 0)
+            fprintf(f, "%s=%d:%d\n", g_state[i].id, g_state[i].enabled, g_state[i].autostart);
+        else
+            fprintf(f, "%s=%d\n", g_state[i].id, g_state[i].enabled);
+    }
     if (fclose(f) != 0) { unlink(tmp); return; }
     if (rename(tmp, STATE_PATH) != 0) unlink(tmp);
 }
@@ -2716,7 +2755,8 @@ static void reap_plugins(void)
                 if (rename(p->old_stage, p->stage) != 0)
                     logmsg("plugin %s: rollback rename failed: %s", p->id, strerror(errno));
                 snprintf(p->entry, sizeof(p->entry), "%s", p->old_entry);
-                p->autostart = p->old_autostart;
+                int au = state_autostart(p->id);
+                p->autostart = au >= 0 ? au : p->old_autostart;
                 p->sig = p->old_sig;
                 snprintf(p->version, sizeof(p->version), "%s", p->old_version);
                 p->source = p->old_source;
@@ -2775,7 +2815,8 @@ static void supervise(void)
                     if (rename(p->old_stage, p->stage) != 0)
                         logmsg("plugin %s: rollback rename failed: %s", p->id, strerror(errno));
                     snprintf(p->entry, sizeof(p->entry), "%s", p->old_entry);
-                    p->autostart = p->old_autostart;
+                    int au = state_autostart(p->id);
+                    p->autostart = au >= 0 ? au : p->old_autostart;
                     p->sig = p->old_sig;
                     snprintf(p->version, sizeof(p->version), "%s", p->old_version);
                     p->source = p->old_source;
@@ -2890,6 +2931,7 @@ static int apply_plugin(struct plugin *p, struct fatfs *fs, unsigned dirclus,
     logmsg("plugin %s: applying v%s (sig=%016llx source=%s%s%s)", p->id, cfg->version,
            (unsigned long long)sig, source ? "local" : "usb",
            pkg ? " package=" : "", pkg ? pkg->name : "");
+    int was_running = p->loaded && p->enabled && p->pid > 0;
     stop_plugin(p);
 
     int had_stage = dir_exists(p->stage);
@@ -3005,7 +3047,10 @@ static int apply_plugin(struct plugin *p, struct fatfs *fs, unsigned dirclus,
     snprintf(p->name, sizeof(p->name), "%s", cfg->name);
     snprintf(p->version, sizeof(p->version), "%s", cfg->version);
     snprintf(p->entry, sizeof(p->entry), "%s", cfg->entry);
-    p->autostart = cfg->autostart;
+    int autostart_override = state_autostart(p->id);
+    p->autostart = autostart_override >= 0 ? autostart_override : cfg->autostart;
+    if (autostart_override >= 0)
+        logmsg("plugin %s: autostart override=%d (manifest=%d)", p->id, autostart_override, cfg->autostart);
     p->sig = sig;
     p->source = source;
     p->health_port = cfg->health_port;
@@ -3023,14 +3068,15 @@ static int apply_plugin(struct plugin *p, struct fatfs *fs, unsigned dirclus,
     p->next_start = 0;
     p->trial = 0;
     p->manual_stop = 0;
-    if (p->autostart && p->enabled) {
+    if (p->enabled && (p->autostart || was_running)) {
         if (spawn_plugin(p) == 0) {
             if (p->has_old || p->health_port > 0) { p->trial = 1; p->trial_start = now_ms(); }
         } else if (p->has_old) {
             rm_rf(p->stage);
             rename(p->old_stage, p->stage);
             snprintf(p->entry, sizeof(p->entry), "%s", p->old_entry);
-            p->autostart = p->old_autostart;
+            int au = state_autostart(p->id);
+            p->autostart = au >= 0 ? au : p->old_autostart;
             p->sig = p->old_sig;
             snprintf(p->version, sizeof(p->version), "%s", p->old_version);
             p->source = p->old_source;
@@ -3481,7 +3527,7 @@ static const char *plugin_state_str(const struct plugin *p)
     if (!p->enabled) return "disabled";
     if (!p->loaded) return "failed";
     if (p->pid > 0) return "running";
-    if (p->manual_stop) return "stopped";
+    if (p->manual_stop || !p->autostart) return "stopped";
     if (p->next_start > now_ms()) return "backoff";
     return "starting";
 }
@@ -3756,6 +3802,28 @@ static void serve_ctl_client(int cfd)
                     ctl_add("{\"ok\":true}");
             }
         }
+    } else if (!strcasecmp(cmd, "AUTOSTART")) {
+        if (!valid_plugin_id(arg)) {
+            ctl_add("{\"ok\":false,\"error\":\"invalid plugin id\"}");
+        } else if (strcmp(extra, "0") != 0 && strcmp(extra, "1") != 0) {
+            ctl_add("{\"ok\":false,\"error\":\"value must be 0 or 1\"}");
+        } else {
+            struct plugin *p = find_plugin(arg);
+            if (!p) {
+                ctl_add("{\"ok\":false,\"error\":\"plugin not found\"}");
+            } else {
+                int on = !strcmp(extra, "1");
+                state_set_autostart(p->id, on);
+                state_save();
+                p->autostart = on;
+                if (on && p->loaded && p->enabled && !p->manual_stop && p->pid == 0)
+                    p->next_start = 0;
+                logmsg("plugin %s: autostart override set to %d", p->id, on);
+                ctl_add("{\"ok\":true,\"id\":");
+                ctl_add_json_str(p->id);
+                ctl_add(",\"autostart\":%s}", on ? "true" : "false");
+            }
+        }
     } else if (!strcasecmp(cmd, "SCAN") || !strcasecmp(cmd, "UPDATE") ||
                (!strcasecmp(cmd, "RELOAD") && !arg[0])) {
         scan_and_apply();
@@ -3946,7 +4014,7 @@ static int ctl_client(int argc, char **argv)
     }
     cmd[off] = 0;
     if (!off) {
-        fprintf(stderr, "usage: plugin-mgr ctl <list|status ID|start ID|stop ID|restart ID|reload ID|enable ID|disable ID|scan|install [FILE.xil]|uninstall ID|log ID [bytes]>\n");
+        fprintf(stderr, "usage: plugin-mgr ctl <list|status ID|start ID|stop ID|restart ID|reload ID|enable ID|disable ID|autostart ID 0|1|scan|install [FILE.xil]|uninstall ID|log ID [bytes]>\n");
         return 2;
     }
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);

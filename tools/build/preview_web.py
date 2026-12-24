@@ -22,9 +22,9 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"5", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"6", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, frpc:__FRPC_PKG_SIZE__, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -192,6 +192,13 @@ MOCK_JS = r"""
     }
     var x = find(id);
     if (!x) return reply({ ok: false, error: "plugin not found" });
+    if (act === "autostart") {
+      var av = p.get("value");
+      if (av !== "0" && av !== "1") return reply({ ok: false, error: "invalid autostart value" });
+      x.autostart = av === "1";
+      logs[id] = (logs[id] || "") + "autostart " + id + " -> " + (x.autostart ? "on" : "off") + " (preview)\n";
+      return reply({ ok: true, id: id, autostart: x.autostart });
+    }
     if (act === "stop") { x.state = "stopped"; x.pid = 0; x.manual_stop = true; x.mem_kb = 0; x.procs = 0; }
     else if (act === "start" || act === "restart" || act === "enable") {
       x.state = "running"; x.pid = ++pid; x.enabled = true; x.manual_stop = false;

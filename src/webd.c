@@ -18,7 +18,7 @@
  *   GET  /api/status?id=<ID>
  *   GET  /api/log?id=<ID>&bytes=<1..8192>
  *   POST /api/action   (application/x-www-form-urlencoded: action=...&id=...)
- *        action: start|stop|restart|reload|enable|disable|scan|uninstall
+ *        action: start|stop|restart|reload|enable|disable|autostart(value=0|1)|scan|uninstall
  *                reload with id = re-read disk .xil + .cfg into RAM and restart
  *   POST /api/upload   (raw .xil plugin package body, <= 2 MiB; XIL1869Y only)
  *   GET/POST /api/config?id=<id> (read/save local plugin .cfg, <= 8 KiB)
@@ -1619,6 +1619,14 @@ static int handle_api_action(int cfd, int head_only)
     if (!strcasecmp(action, "scan") || !strcasecmp(action, "update") ||
         (!strcasecmp(action, "reload") && !get_param(g_body, "id", id, sizeof(id)))) {
         snprintf(cmd, sizeof(cmd), "SCAN");
+    } else if (!strcasecmp(action, "autostart")) {
+        char val[8];
+        if (!get_param(g_body, "id", id, sizeof(id)) || !valid_id(id))
+            return http_json(cfd, 400, "{\"ok\":false,\"error\":\"invalid plugin id\"}", head_only);
+        if (!get_param(g_body, "value", val, sizeof(val)) ||
+            (strcmp(val, "0") && strcmp(val, "1")))
+            return http_json(cfd, 400, "{\"ok\":false,\"error\":\"invalid autostart value\"}", head_only);
+        snprintf(cmd, sizeof(cmd), "AUTOSTART %s %s", id, val);
     } else {
         if (strcasecmp(action, "start") && strcasecmp(action, "stop") &&
             strcasecmp(action, "restart") && strcasecmp(action, "reload") &&
