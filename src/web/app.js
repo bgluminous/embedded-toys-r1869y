@@ -39,6 +39,7 @@ const paths={
   box:'M10 1.5 18 6v8l-8 4.5L2 14V6ZM2 6l8 4.5L18 6m-8 4.5v8M6 4l8 4.5',
   log:'M6 18h9a2 2 0 0 0 2-2V3H5v11M8 7h6m-6 3h5M15 18a2 2 0 0 1-2-2v-2H2v2a2 2 0 0 0 2 2h2',
   settings:'M8 1.75h4l.5 2.1 2 1.2 2.2-.5 1.8 3.2-1.6 1.5v1.6l1.6 1.5-1.8 3.2-2.2-.5-2 1.2-.5 2H8l-.5-2-2-1.2-2.2.5-1.8-3.2 1.6-1.5v-1.6L1.5 7.75l1.8-3.2 2.2.5 2-1.2ZM13 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  lock:'M5 9h10v8H5ZM7 9V6a3 3 0 0 1 6 0v3M10 12.5v1.5',
   stop:'M5.5 4h9Q16 4 16 5.5v9q0 1.5-1.5 1.5h-9Q4 16 4 14.5v-9Q4 4 5.5 4Z',start:'M5 4q0-1.5 1.5-.6L17 10 6.5 16.6Q5 17.5 5 16Z',
   reload:'M17.5 11a7.5 7.5 0 1 1-1.4-5.4L17.5 7M17.5 2v5h-5',
   restart:'M10 2v7M5.5 5a7 7 0 1 0 9 0',
@@ -112,10 +113,22 @@ function download(name,body){
 }
 // Login overlay + API authentication. Static assets and /api/health, /api/session,
 // /api/login, /api/logout are public; all other APIs require the session cookie.
-const loginEl=$('login'),loginForm=$('loginForm'),loginPwd=$('loginPwd'),loginBtn=$('loginBtn'),loginMsg=$('loginMsg')
+const loginEl=$('login'),loginForm=$('loginForm'),loginPwd=$('loginPwd'),loginBtn=$('loginBtn'),loginMsg=$('loginMsg'),loginTip=$('loginTip')
 const rawFetch=window.fetch.bind(window)
-let loginShown=false
+let loginShown=false,loginIsDefault=false
 function setLoginMsg(msg){loginMsg.textContent=msg||''}
+function applyLoginInfo(info){
+  loginIsDefault=!!(info&&info.default_password)
+  if(loginIsDefault){
+    loginPwd.placeholder='默认密码 r1869y'
+    loginPwd.value='r1869y'
+    loginTip.textContent='当前仍为默认密码 r1869y，可直接点击登录；登录后请在右上角锁图标或“插件使用指南”中修改。'
+  }else{
+    loginPwd.placeholder='管理密码'
+    loginPwd.value=''
+    loginTip.textContent='请输入管理密码；登录后可在右上角锁图标或“插件使用指南”中修改登录密码或退出登录。'
+  }
+}
 function showLogin(msg){
   if(loginShown){if(msg)setLoginMsg(msg);return}
   loginShown=true
@@ -155,7 +168,7 @@ async function logout(){
   location.reload()
 }
 function changePassword(){
-  popup('修改密码','')
+  popup('修改登录密码','')
   let form=add(content,'div',null,'cfgform')
   let oldp=cfgField(form,'原密码',Object.assign(document.createElement('input'),{type:'password',maxLength:64,autocomplete:'current-password'}))
   let newp=cfgField(form,'新密码',Object.assign(document.createElement('input'),{type:'password',maxLength:64,autocomplete:'new-password'}))
@@ -172,8 +185,9 @@ function changePassword(){
       let j
       try{j=await resp.json()}catch{throw Error('设备返回异常响应')}
       if(!resp.ok||!j.ok)throw Error(j.error||'修改失败')
+      loginIsDefault=false
       closePanel()
-      toast('密码已修改')
+      toast('登录密码已修改')
     }catch(err){toast(err&&err.message?err.message:'修改失败',true)}
     finally{busy=false}
   },'primary')
@@ -573,9 +587,9 @@ $('help').onclick=()=>{
     '文件管理页可浏览设备本地 /mnt/userdata，支持上传、下载、新建文件夹、重命名、删除与编辑文本文件。单文件上传上限为 2 MiB，文本编辑上限为 64 KiB。第一条显示整分区的空间使用率，块数按每块 32 KiB 计算。第二条显示当前目录各项的大小占比。悬停可查看名称、大小和百分比，点击目录色带可进入目录。点击计算器可统计文件夹大小。',
     '/tmp/run/plugin-mgr.sock · plugin-mgr ctl list|status|start|stop|restart|reload|enable|disable|scan|install [FILE.xil]|uninstall|log'
   ])add(content,'p',msg)
-  add(content,'p','访问认证：Web 控制台与 API 需要管理密码登录（默认 r1869y，会话有效期 12 小时）；可在本窗口修改密码或退出登录。登录状态在 web 插件重载后保持。','cfgmeta')
+  add(content,'p','访问认证：Web 控制台与 API 需要管理密码登录（默认 r1869y，会话有效期 12 小时）；右上角锁图标或本窗口均可修改登录密码，登录状态在 web 插件重载后保持。','cfgmeta')
   action('退出登录',logout)
-  action('修改密码',changePassword,'primary')
+  action('修改登录密码',changePassword,'primary')
 }
 const find=id=>plugins.find(p=>p.id===id)
 function treeRows(files){
@@ -1444,11 +1458,17 @@ async function boot(){
   try{
     let resp=await rawFetch('/api/session',{cache:'no-store'})
     let j=await resp.json()
-    if(resp.ok&&j&&j.ok&&j.authenticated){route();resume();return}
+    if(resp.ok&&j&&j.ok){
+      applyLoginInfo(j)
+      if(j.authenticated){route();resume();return}
+      showLogin()
+      return
+    }
   }catch(e){
     // Device temporarily unreachable: let the normal offline UI retry.
     route();resume();return
   }
   showLogin()
 }
+$('password').onclick=changePassword
 boot()

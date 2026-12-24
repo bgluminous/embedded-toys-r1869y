@@ -121,7 +121,7 @@ file=run.sh,0755,133,<sha256>
    - **插件版本不允许一直保持 `v1`；每次修改插件都必须提升版本号**。修改范围包括但不限于：C/脚本源码、`run.sh`、`panel.js`、`ui.html`、`default.cfg`、清单、内置二进制/依赖库。
    - 推荐使用递增整数（`1 → 2 → 3 → …`，对应面板显示 `v2`/`v3`），也可用语义化版本字符串（如 `1.1`/`1.2`，manifest 支持 ≤31 字节字符串）；**必须保证新版本号严格大于旧版本**。
    - 版本号写在 `src/plugins/<id>/PLUGIN.CFG` 的 `version=`，由 `tools/build/make_plugin_packages.py` 写入 `.xil` manifest；修改插件的同一次提交/构建必须同步提升版本并重新打包、重建镜像，不允许“改了内容但版本没变”。
-   - 只有内容完全未变化的重新构建/重打包才可沿用原版本。当前默认插件版本：`wifi v2`、`web v3`、`adb v2`、`ssh v1`（未修改）。
+   - 只有内容完全未变化的重新构建/重打包才可沿用原版本。当前默认插件版本：`wifi v2`、`web v4`、`adb v2`、`ssh v1`（未修改）。
    - 同一 ID 的新包版本/内容变化会更新包 SHA-256，替换后 `plugin-mgr` 显示 `has_update`，等待重载生效。
 3. `entry` 必须为可执行入口（建议 `run.sh`）；用 `D=$(dirname "$0")` 或 `$PLUGIN_DIR` 定位包内文件。
 4. 需要配置时清单写 `cfg=1`，可选把默认模板打进包并写 `cfg_default=default.cfg`；运行时只读 `$PLUGIN_CFG`（快照），不要直接依赖磁盘 `.cfg`；Web 通过 `GETCFG/SETCFG` 编辑本地 `.cfg` 并让用户重载；必须容忍只有注释头的默认配置（如 `wifi` 的 124 B `default.cfg`）。若插件自带设置界面，在包根放 `ui.html` 并由插件进程在 `/tmp/run/plugin-<id>.sock` 提供 HTTP 服务（`GET /ui.html` 与插件 API）；面板会自动显示“插件设置”，界面通过 `/api/config?id=<id>`、`/api/action` 与 `/api/plugin/<id>/...` 完成配置/扫描等交互，新增插件界面无需修改面板服务（当前 `wifi` 即此模式：`ui.html` + `wifi-manage` 内置服务提供 `/api/scan`）。
@@ -142,7 +142,7 @@ ADB 包内 `LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属
 
 插件 ID 与包文件名统一小写（`web.xil` / `ssh.xil` / `adb.xil` / `wifi.xil`）；ID 匹配与状态查询不区分大小写。
 
-`tools/build/make_plugin_packages.py` 生成 `release/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前版本：wifi **v2** **484,160** / ssh **v1** 240,653 / adb **v2** **52,029** / web **v3** **53,166** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`panel.js` 9,350 B、`ui.html` 14,062 B 与 `wifi-manage` 89,488 B（扫描/状态 API/log + 流量计数），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 96,512 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
+`tools/build/make_plugin_packages.py` 生成 `release/packages/{wifi,ssh,adb,web}.xil` + `checksums.txt`（当前版本：wifi **v2** **484,160** / ssh **v1** 240,653 / adb **v2** **52,029** / web **v4** **53,166** B，均压缩；`wifi` 包内含 `default.cfg` 124 B、`panel.js` 9,350 B、`ui.html` 14,062 B 与 `wifi-manage` 89,488 B（扫描/状态 API/log + 流量计数），清单 `cfg=1`/`cfg_default=default.cfg`；`adb` 包 `run.sh` 为日志包装脚本 883 B；`web` 包内含 `webd` 96,512 B 与 `run.sh`，其中 webd 提供配置/文件管理/文件夹大小/目录占用、`/api/panel/<id>.js` 与通用插件 UI 代理 API）。
 
 `release/v10` 整片镜像的 userdata 由 `tools/build/make_userdata_jffs2.py` 生成预置 JFFS2，默认包含 `adb.xil`、`ssh.xil`、`web.xil`、`wifi.xil` 与 `wifi.cfg`，整片刷写后四个默认插件自动加载；首次启动仍由 rootfs 播种 `/mnt/userdata/srv/web` 页面与 `web.xil`。
 

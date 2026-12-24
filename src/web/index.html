@@ -18,6 +18,7 @@
     <div class="slot" data-slot="header-right"></div>
     <button id="refresh" data-i="refresh" aria-label="刷新数据"></button>
     <button id="help" data-i="help" aria-label="插件使用指南"></button>
+    <button id="password" data-i="lock" aria-label="修改登录密码"></button>
   </div>
 </header>
 <main class="wrap">
@@ -128,7 +129,7 @@
     <input id="loginPwd" type="password" maxlength="64" placeholder="管理密码" autocomplete="current-password" aria-label="管理密码">
     <button id="loginBtn" type="submit" class="primary">登录</button>
     <p id="loginMsg" class="loginmsg" role="alert"></p>
-    <small>默认密码 r1869y，登录后可在“插件使用指南”中修改或退出登录</small>
+    <small id="loginTip"></small>
   </form>
 </div>
 <div id="reconnect" hidden>

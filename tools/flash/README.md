@@ -56,7 +56,7 @@ python .\flash_full.py
 # 等价于：python .\flash_full.py ..\..\release\v10\flash_v10_full_8MiB.bin
 ```
 
-写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `4a41d69ec0d6c531bd813ac6a2c62009`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 当前整片 md5 `fd0ee1c6f33a770750315e5448b14d2e`、默认 userdata MD5 `4a41d69ec0d6c531bd813ac6a2c62009`（v3 插件版离线整片：wifi v2 / web v3 / adb v2 / ssh v1；**整片尚未整片刷入设备**；设备已通过只刷 rootfs `16110292…` + 冷启动验证，userdata 保留并自动升级到 web v3，保留 `wifi.cfg` 与 `.web.auth`）。
+写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `8ee7addf400acaf4498b5eca908507b2`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。当前整片 md5 `7639b2143769df91a1c48be5b6e465fe`、默认 userdata MD5 `8ee7addf400acaf4498b5eca908507b2`（v4 web 插件版离线整片：wifi v2 / web v4 / adb v2 / ssh v1；**最新整片尚未整片刷入设备**）。设备已刷入上一版 rootfs `16110292…` 并冷启动验证，之后热更新 web.xil v4 与 srv/web（保留 wifi.cfg/.web.auth）。
 
 ## 仅刷 rootfs
 
@@ -67,7 +67,7 @@ python .\flash_rootfs_chunk.py
 # 等价于：python .\flash_rootfs_chunk.py ..\..\release\v10\mtd4_rootfs_clean_576k.bin
 ```
 
-v10 当前 rootfs 576K（md5 `16110292116e7a6c49752f1e128fefe8`，589,824 B；SquashFS 577,536 B / 564.0 KiB / 97.9%；0xFF 余量 12 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 107,288 B（PSS 内存统计）、`webd` 96,512 B（登录认证/会话/热重载延迟响应）封装在 `web.xil` 53,166 B v3 中、版本化 Web 种子同步 boot 脚本、新面板含通用槽位与 `panel.js` 扩展加载器、已移除“来源”列与来源筛选）。**已用此方式刷入当前 rootfs 并回读校验一致**（`ROOTFS_VERIFY_OK`，erase 1,907 ms / write 1,700 ms），冷启动验证 mtd4=00090000；`/mnt/userdata/srv/.web_seeded` 从旧标记 `1` 自动升级为 `db3d4a07252ba28fe0e151d9a326de9a`，自动更新 `srv/web` 三文件与 `web.xil` v3，同时保留 `wifi.cfg`/`.web.auth` 等 userdata。脚本先 multipart `mode=erase` 再 `mode=write`（带每次随机 nonce；恢复平台 `/flash_chunk` 缓存键含内容 MD5+nonce），回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。
+v10 当前 rootfs 576K（md5 `2fa48c3f129872c46bee37888553aeaf`，589,824 B；SquashFS 577,536 B / 564.0 KiB / 97.9%；0xFF 余量 12 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 107,288 B（PSS 内存统计）、`webd` 96,512 B（登录认证/会话/热重载延迟响应）封装在 `web.xil` 53,166 B v4 中、版本化 Web 种子同步 boot 脚本、新面板含通用槽位与 `panel.js` 扩展加载器、已移除“来源”列与来源筛选）。**已用此方式刷入当前 rootfs 并回读校验一致**（`ROOTFS_VERIFY_OK`，erase 1,907 ms / write 1,700 ms），冷启动验证 mtd4=00090000；`/mnt/userdata/srv/.web_seeded` 从旧标记 `1` 自动升级为 `db3d4a07252ba28fe0e151d9a326de9a`，自动更新 `srv/web` 三文件与 `web.xil` v4，同时保留 `wifi.cfg`/`.web.auth` 等 userdata。脚本先 multipart `mode=erase` 再 `mode=write`（带每次随机 nonce；恢复平台 `/flash_chunk` 缓存键含内容 MD5+nonce），回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。
 
 ## 回滚
 
