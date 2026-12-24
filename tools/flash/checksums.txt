@@ -1,8 +1,8 @@
-672b956964cb95ef737dd44a70364f93  u-boot-diag.bin
+fb153c6692bbaf03e48c48d8971d0289  u-boot-diag.bin
 438dcf25e56d41c82cd92e76e71f83d3  openloader.bin
 cb5f08ddd83a094e6a877e383ca173db  zx_usb_download.py
 d1716c38d0a85336865905a6def38102  boot_to_bootloader.py
-006b48ac7e5482a4f4f65b9bdcc9849a  zloader_usb_boot.py
-be63c61aedcca123dfeccdc54e06e5ae  flash_full.py
-129f3882cd34700126a56e9c08b4214f  flash_rootfs_chunk.py
+c5cd71eef2d154e88ac68bf3a710f115  zloader_usb_boot.py
+4c6a7de89021bc73ea9aa17f1e05a0ca  flash_full.py
+ef3c14d7518095fbfa3b0523cdf87ecf  flash_rootfs_chunk.py
 fc55db1ad8c0eee7f99821be50262546  libusb-1.0.dll

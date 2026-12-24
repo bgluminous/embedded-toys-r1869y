@@ -23,17 +23,17 @@ R1869Y/
 
 - `pack_web.py`：把 `src/web/` 源文件压缩为 `resources/prebuilt/plugin-web.zip`（ZIP 注释带源码 SHA-256 指纹）。需要 Python `minify-html` + Node/Terser；`--terser` 指定 Terser CLI 路径。
 - `make_plugin_packages.py`：把 `src/plugins/{wifi,ssh,adb}/` 与 `src/plugins/web/ + resources/prebuilt/webd` 打包到 `release/packages/{wifi,ssh,adb,web}.xil` 和 `checksums.txt`（默认 raw DEFLATE）。**版本号读取各插件 `PLUGIN.CFG` 的 `version=`**，插件每次修改必须递增（见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节）。
-- `make_rootfs_v3.py`：构建干净 SquashFS rootfs（`build/out/mtd4_rootfs_clean_576k.bin`，576K/18 块 = 589,824 B；当前 SquashFS bytes_used 569,344 B / 556.0 KiB）。从 `src/` 编译（设置 `ZIG` 时）或使用 `resources/prebuilt/` 的 `init_v3`/`plugin-mgr`/`webd`；从 `resources/overlay/` 写入启动脚本；从 `resources/vendor/` 写入原厂 busybox/固件/库；从 `src/web/`（经 `resources/prebuilt/plugin-web.zip`）写入 `/usr/share/web`；从 `src/plugins/web/ + webd` 打包 `/usr/share/packages/web.xil` 种子。
+- `make_rootfs_v3.py`：构建干净 SquashFS rootfs（`build/out/mtd4_rootfs_clean_576k.bin`，576K/18 块 = 589,824 B；当前 SquashFS bytes_used 577,536 B / 564.0 KiB）。从 `src/` 编译（设置 `ZIG` 时）或使用 `resources/prebuilt/` 的 `init_v3`/`plugin-mgr`/`webd`；从 `resources/overlay/` 写入启动脚本；从 `resources/vendor/` 写入原厂 busybox/固件/库；从 `src/web/`（经 `resources/prebuilt/plugin-web.zip`）写入 `/usr/share/web`；从 `src/plugins/web/ + webd` 打包 `/usr/share/packages/web.xil` 种子。
 - `build_v10_images.py`：生成 v10 最终布局（mtd4 rootfs 576K/18 块 @0x408000、mtd5 userdata 3488K/109 块 @0x498000，6 个分区连续占满 8MiB）。基准输入在 `resources/inputs/v9_base/`（mtd0 v9 表与原始 0x5A 版、mtd1/mtd2/mtd3）；修补 mtd0 表的 rootfs 条目 0x0A0000→0x090000、userdata 条目 0x4A8000/0x358000→0x498000/0x368000；调用 `make_userdata_jffs2.py` 生成预置 4 个插件包 + `wifi.cfg` 的 userdata 默认 JFFS2。输出 `release/v10/`（rootfs 中间文件在 `build/out/`）。
 - `make_userdata_jffs2.py`：构建默认 userdata JFFS2 镜像（`mtd5_userdata_default_3488k.bin`，3,571,712 B；输入 `release/packages/*.xil` + `src/plugins/wifi/default.cfg`；自校验节点/数据/名字 CRC 与文件重建）。
 - `preview_web.py`：生成 [Web 控制台离线预览](../../docs/plugin-web-preview.html)（`10.11.11.1`、端口 80、mock 4 个本地插件/包目录树/上传/重载/插件配置 GET+POST/文件管理/文件夹大小/目录占用/双环图/插件扩展/闪存分区表，无外链）。
 - `build_plugins_v3.py`：兼容用的旧版插件 staging 生成器（输出 `build/out/plugins/`，不是发布路径；正式打包用 `make_plugin_packages.py`）。
 - `gen_hostkey.py` / `jffs2_scan.py` / `pack_recovery.py`：辅助脚本。
-- `resources/`：`vendor/` 原厂 busybox/uClibc/AIC 固件/库；`prebuilt/` 预编译二进制（`init_v3`、`plugin-mgr` 106,904 B MD5 `3e1f6335cbb3ae20f7b1767e1fb41488`、`webd` 86,292 B MD5 `0ecbf4d977a40f2c93278a473fc70182`、`plugin-web.zip` 26,477 B MD5 `1d50364905cf3edb4ef6e5376d6cfa73`、`wifi-manage-v3` 89,488 B MD5 `18036a846ee5e7ccbf1a2663adba2052`、dropbear/hostkey 等）；`inputs/v9_base/` 重建基准；`overlay/` rootfs 覆盖文件；`sqfs-ng/` gensquashfs/rdsquashfs。
+- `resources/`：`vendor/` 原厂 busybox/uClibc/AIC 固件/库；`prebuilt/` 预编译二进制（`init_v3`、`plugin-mgr` 107,288 B MD5 `ea7ed45ada0f34fc149a6e9c0b33cf1b`、`webd` 96,512 B MD5 `a38286335e8363f05291bc93aa34f6a0`、`plugin-web.zip` 28,305 B MD5 `7fe61180d575b6ce7065727100c75689`、`wifi-manage-v3` 89,488 B MD5 `18036a846ee5e7ccbf1a2663adba2052`、dropbear/hostkey 等）；`inputs/v9_base/` 重建基准；`overlay/` rootfs 覆盖文件；`sqfs-ng/` gensquashfs/rdsquashfs。
 - `src/`：`init_v3.c`、`plugin-mgr.c`、`webd.c`（含 `GET /api/panel/<id>.js`）、`puff.c/puff.h`、`wifi-manage-v3.c`、`adb_libnvram_stub.c`、`swapon.c`、`mtdflash.c`。
 - `src/web/`：新版深色“插件控制台”源文件（`index.html` / `style.css` / `app.js`）：插件管理/系统监控/文件管理三页、通用页面槽位与 `panel.js` 扩展加载器、动态插件设置（`ui.html` iframe srcdoc，高度 `min(66vh,500px)`）、文件管理、双环图与闪存分区表等。
 - `src/plugins/`：`wifi/`（`PLUGIN.CFG`、`run.sh`、`default.cfg`、`panel.js`、`ui.html`、`wifi-manage`、`wpa_supplicant`、`LIB/`）；`web/`（`PLUGIN.CFG` health_port=80、`run.sh`）；`ssh/`（dropbear 与 hostkey、`run.sh`）；`adb/`（`adbd`、`LIB/` 内存版 `libnvram.so`、`run.sh` 日志包装器）。
-- `src/recovery/`：恢复平台 U-Boot 改动源码快照与构建说明（当前 P2 默认：`common/mini_malloc.c`、`common/silent_console.c` 等；默认恢复平台 `tools/flash/u-boot-diag.bin` 117,096 B，MD5 `672b956964cb95ef737dd44a70364f93`；记录在 `backup/recovery-p2/`）。
+- `src/recovery/`：恢复平台 U-Boot 改动源码快照与构建说明（当前 P2 默认：`common/mini_malloc.c`、`common/silent_console.c` 等；默认恢复平台 `tools/flash/u-boot-diag.bin` 117,608 B，MD5 `fb153c6692bbaf03e48c48d8971d0289`；记录在 `backup/recovery-p2/`）。
 
 ## 环境要求
 
@@ -44,7 +44,7 @@ R1869Y/
 
 ## 插件版本与包规范
 
-- **版本规则（强制）**：插件版本不得长期停留在 `v1`；每次修改插件（源码/脚本/界面/配置模板/清单/二进制）都必须在 `src/plugins/<id>/PLUGIN.CFG` 提升 `version=`，并重新打包与重建镜像；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节。当前版本：`wifi v2`、`web v2`、`adb v2`、`ssh v1`（未修改）。
+- **版本规则（强制）**：插件版本不得长期停留在 `v1`；每次修改插件（源码/脚本/界面/配置模板/清单/二进制）都必须在 `src/plugins/<id>/PLUGIN.CFG` 提升 `version=`，并重新打包与重建镜像；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节。当前版本：`wifi v2`、`web v3`、`adb v2`、`ssh v1`（未修改）。
 - 格式：128 字节头（`XIL1869Y`、flags bit0=raw DEFLATE、未压缩/存储 payload 大小、双 SHA-256）+ UTF-8 清单（`system=R1869Y`、`cfg=1`/`cfg_default=...`）+ payload；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md)。
 - 存放：仅本地 `/mnt/userdata/plugins/<名字>.xil` + 同名 `.cfg`；旧本地目录 `/mnt/userdata/srv/plugins/<ID>/` 与 `/mnt/userdata/srv/packages` 已移除；**已取消 U 盘 mass_storage**，`plugin-mgr` 不再扫描 U 盘。
 - 加载：解包到 `/tmp/plugins/<ID>/` 并快照 `.cfg`；设置 `PLUGIN_DIR`/`PLUGIN_CFG`/`PLUGIN_CFG_DISK`、`PLUGIN_CACHE`/`PLUGIN_TMPDIR`/`TMPDIR`/`TMP`/`TEMP`=`/mnt/userdata/cache/<ID>`；`cfg=1` 缺失时自动生成默认 `.cfg` 写入 `/mnt/userdata/plugins/<名字>.cfg`；每插件 cache 配额 128 KiB，约每 1 秒检查，超限按 mtime 删最旧文件，卸载/移除时删除 cache 目录。
@@ -56,7 +56,7 @@ R1869Y/
 ## 插件控制台与 WEB 端口
 
 - 设备地址 `http://10.11.11.1/`（webd 默认 `-p 80`；`src/plugins/web/run.sh` 传 `-p 80`，`health_port=80`）；PC RNDIS 静态 `10.11.11.100/24`。
-- 网页资源打包：`python .\tools\build\pack_web.py --terser <terser bin>`，随后 `python .\tools\build\preview_web.py`。当前 `resources/prebuilt/plugin-web.zip` 为 26,477 B（MD5 `1d50364905cf3edb4ef6e5376d6cfa73`），解压共 69,768 B（app.js 44,383 B `4b7c02cd…`、index.html 5,476 B `18671175…`、style.css 19,909 B `c60a204f…`）。
+- 网页资源打包：`python .\tools\build\pack_web.py --terser <terser bin>`，随后 `python .\tools\build\preview_web.py`。当前 `resources/prebuilt/plugin-web.zip` 为 28,305 B（MD5 `7fe61180d575b6ce7065727100c75689`），解压共 76,178 B（app.js 48,325 B `b0680d7b…`、index.html 6,290 B `60290b99…`、style.css 21,563 B `98e6bfa0…`）。
 - 更新现有设备：解压 `plugin-web.zip` 三文件到 `/mnt/userdata/srv/web/`；`web` 插件使用 `/mnt/userdata/plugins/web.xil`（替换后 `plugin-mgr ctl reload web`）。
 
 ## 构建命令（v10）
@@ -78,9 +78,9 @@ python .\tools\build\preview_web.py
 - `mtd1_nvrofs_squashfs_32k.bin`（`afbe59981c2c9e075695c0f8d27837b3`）
 - `mtd2_uboot_stock_160k.bin`（`8edf4b305ae84497e3011dc47b4bf257`）
 - `mtd3_imagefs_merged_3904k.bin`（`b338e268ddb75f8999dcabf4483a8056`）
-- `mtd4_rootfs_clean_576k.bin`（576K / 18 块 / 589,824 B；SquashFS 569,344 B / 556.0 KiB / 96.5%；当前 MD5 `51c16b9d64407a5e6e1dbcfa0e6128e6`）
-- `mtd5_userdata_default_3488k.bin`（3488K / 109 块 / 3,571,712 B；JFFS2 预置 4 个默认插件包 + `wifi.cfg`；当前 MD5 `822f4f7b5867eea29e9dec46002a865c`）
-- `flash_v10_full_8MiB.bin`（当前 MD5 `1ae8f95c349ba2134040c1d9ad7227a7`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB）、`checksums.txt`
+- `mtd4_rootfs_clean_576k.bin`（576K / 18 块 / 589,824 B；SquashFS 577,536 B / 564.0 KiB / 97.9%；当前 MD5 `16110292116e7a6c49752f1e128fefe8`）
+- `mtd5_userdata_default_3488k.bin`（3488K / 109 块 / 3,571,712 B；JFFS2 预置 4 个默认插件包 + `wifi.cfg`；当前 MD5 `4a41d69ec0d6c531bd813ac6a2c62009`）
+- `flash_v10_full_8MiB.bin`（当前 MD5 `fd0ee1c6f33a770750315e5448b14d2e`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB）、`checksums.txt`
 
 `make_rootfs_v3.py` 每次运行会改变 `/etc/shadow` salt 从而改变 rootfs md5（默认密码 `r1869y`）；当前发布副本在 `release/v10/`。
 
@@ -96,3 +96,7 @@ python .\tools\build\preview_web.py
 | mtd5 | userdata | 0x498000 | 3488K | 109 |
 
 `resources/overlay/etc/udhcpd.conf`：网段 `10.11.11.0/24`，池 `10.11.11.100~200`，不提供 router/DNS。恢复平台 `/flash_chunk` 有 mode/地址/长度幂等缓存，连续刷同尺寸 rootfs 需使用 `tools/flash/flash_rootfs_chunk.py`。
+
+- Web 认证与热重载：`webd` 使用自包含 SHA-256 + 加盐密码文件 `/mnt/userdata/srv/.web.auth` + 12 小时无状态 Cookie（`/api/session`/`/api/login`/`/api/logout`/`/api/password`）；`web` 的 reload/restart 先回响应再延迟 350ms 触发插件重载，前端遮罩轮询 `/api/health` 并自动刷新。
+- 插件内存优先读 `/proc/<pid>/smaps` 的 PSS（回退 RSS），`/api/list` 含 `mem_mode` 字段。
+- `resources/overlay/etc/init.d/boot` 用 `/mnt/userdata/srv/.web_seeded` 存储 rootfs Web 种子 MD5，仅刷 rootfs 时自动更新 `srv/web` 与 `web.xil` 而保留其他 userdata。

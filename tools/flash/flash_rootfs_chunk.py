@@ -15,13 +15,15 @@ data = open(IMG, "rb").read()
 print("rootfs image:", len(data), "md5", md5(data))
 
 t0 = time.time()
-# Use explicit two-pass erase + write.  This also avoids the Web Failsafe
-# /flash_chunk idempotency cache (keyed only by mode/address/length), which
-# would otherwise treat a second same-size rootfs image as a retry.
+# Explicit two-pass erase + write. The Failsafe /flash_chunk retry cache is
+# keyed by mode/address/length + content MD5 + nonce; send a fresh nonce per
+# operation so flashing a second same-size image is never mistaken for a retry.
 # U-Boot httpd only parses multipart/form-data, so form fields use files=(None,..).
+nonce = os.urandom(8).hex()
 r = s.post(BASE + "/flash_chunk",
            files={"part": (None, "rootfs"), "offset": (None, "0"),
-                  "len": (None, str(len(data))), "mode": (None, "erase")},
+                  "len": (None, str(len(data))), "mode": (None, "erase"),
+                  "nonce": (None, nonce)},
            timeout=180)
 print("erase resp:", r.status_code, r.text.strip())
 try:
@@ -32,7 +34,8 @@ except Exception as e:
 with open(IMG, "rb") as f:
     r = s.post(BASE + "/flash_chunk",
                files={"chunk": (os.path.basename(IMG), f, "application/octet-stream"),
-                      "part": (None, "rootfs"), "offset": (None, "0"), "mode": (None, "write")},
+                      "part": (None, "rootfs"), "offset": (None, "0"),
+                      "mode": (None, "write"), "nonce": (None, nonce)},
                timeout=180)
 print("write resp:", r.status_code, r.text.strip(), "%.1fs" % (time.time() - t0))
 try:

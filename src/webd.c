@@ -7,8 +7,12 @@
  *
  * Usage: webd [-p port]     (default port 80)
  *
- * API:
+ * API (all /api/... except health/login/logout/session require a valid session cookie):
  *   GET  /api/health
+ *   GET  /api/session        (login state + default_password flag)
+ *   POST /api/login          (form password=...; sets HttpOnly SameSite=Strict cookie)
+ *   POST /api/logout
+ *   POST /api/password       (form old=...&new=...; changes password, rotates cookie)
  *   GET  /api/system         (CPU / memory / uptime / load / userdata+/tmp / mtd)
  *   GET  /api/list
  *   GET  /api/status?id=<ID>
@@ -48,11 +52,16 @@
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #define CTL_SOCK      "/tmp/run/plugin-mgr.sock"
 #define WEB_PRIMARY   "/mnt/userdata/srv/web"
 #define WEB_FALLBACK  "/usr/share/web"
+#define AUTH_FILE     "/mnt/userdata/srv/.web.auth"
+#define AUTH_COOKIE   "r1869y_session"
+#define AUTH_TTL      43200
+#define AUTH_DEFAULT_PASSWORD "r1869y"
 #define PKG_LOCAL_DIR "/mnt/userdata/plugins"
 #define PKG_UPLOAD_TMP "/mnt/userdata/plugins/.incoming.tmp"
 #define PKG_CFG_TMP    "/mnt/userdata/plugins/.cfg.incoming.tmp"
@@ -72,6 +81,7 @@ static char g_body[MAX_BODY + 1];
 static char g_path[MAX_PATH + 1];
 static char g_query[MAX_REQ + 1];
 static char g_ctl[MAX_CTL + 1];
+static char g_cookie[1024];
 
 static int send_all(int fd, const void *buf, size_t len)
 {
@@ -95,6 +105,8 @@ static const char *reason_phrase(int code)
     case 200: return "OK";
     case 204: return "No Content";
     case 400: return "Bad Request";
+    case 401: return "Unauthorized";
+    case 403: return "Forbidden";
     case 404: return "Not Found";
     case 405: return "Method Not Allowed";
     case 409: return "Conflict";
@@ -105,23 +117,30 @@ static const char *reason_phrase(int code)
     }
 }
 
-static int http_send(int fd, int code, const char *ctype, const char *body,
-                     size_t len, int head_only)
+static int http_send_ex(int fd, int code, const char *ctype, const char *body,
+                        size_t len, const char *extra_hdr, int head_only)
 {
-    char hdr[512];
+    char hdr[1024];
     int n = snprintf(hdr, sizeof(hdr),
                      "HTTP/1.1 %d %s\r\n"
                      "Content-Type: %s\r\n"
                      "Content-Length: %zu\r\n"
                      "Cache-Control: no-store\r\n"
                      "X-Content-Type-Options: nosniff\r\n"
+                     "%s"
                      "Connection: close\r\n"
                      "\r\n",
-                     code, reason_phrase(code), ctype, len);
+                     code, reason_phrase(code), ctype, len, extra_hdr ? extra_hdr : "");
     if (n < 0 || (size_t)n >= sizeof(hdr)) return -1;
     if (send_all(fd, hdr, (size_t)n) != 0) return -1;
     if (!head_only && len > 0 && send_all(fd, body, len) != 0) return -1;
     return 0;
+}
+
+static int http_send(int fd, int code, const char *ctype, const char *body,
+                     size_t len, int head_only)
+{
+    return http_send_ex(fd, code, ctype, body, len, NULL, head_only);
 }
 
 static int http_text(int fd, int code, const char *text, int head_only)
@@ -129,9 +148,14 @@ static int http_text(int fd, int code, const char *text, int head_only)
     return http_send(fd, code, "text/plain; charset=utf-8", text, strlen(text), head_only);
 }
 
+static int http_json_ex(int fd, int code, const char *json, const char *extra_hdr, int head_only)
+{
+    return http_send_ex(fd, code, "application/json; charset=utf-8", json, strlen(json), extra_hdr, head_only);
+}
+
 static int http_json(int fd, int code, const char *json, int head_only)
 {
-    return http_send(fd, code, "application/json; charset=utf-8", json, strlen(json), head_only);
+    return http_json_ex(fd, code, json, NULL, head_only);
 }
 
 static int valid_id(const char *id)
@@ -195,6 +219,300 @@ static int get_param(const char *query, const char *key, char *out, size_t outsz
         p = amp + 1;
     }
     return 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* Authentication: salted SHA-256 password file + stateless HMAC-like  */
+/* session cookie (survives webd reloads; invalidated by password      */
+/* change). All crypto is self-contained (no OpenSSL dependency).      */
+/* ------------------------------------------------------------------ */
+struct sha256_ctx {
+    uint32_t h[8];
+    uint64_t bits;
+    unsigned char buf[64];
+    size_t len;
+};
+
+static const uint32_t sha256_k[64] = {
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+};
+
+static uint32_t ror32(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
+
+static void sha256_transform(struct sha256_ctx *c, const unsigned char *p)
+{
+    uint32_t w[64];
+    for (int i = 0; i < 16; i++)
+        w[i] = ((uint32_t)p[i*4] << 24) | ((uint32_t)p[i*4+1] << 16) |
+               ((uint32_t)p[i*4+2] << 8) | (uint32_t)p[i*4+3];
+    for (int i = 16; i < 64; i++) {
+        uint32_t s0 = ror32(w[i-15], 7) ^ ror32(w[i-15], 18) ^ (w[i-15] >> 3);
+        uint32_t s1 = ror32(w[i-2], 17) ^ ror32(w[i-2], 19) ^ (w[i-2] >> 10);
+        w[i] = w[i-16] + s0 + w[i-7] + s1;
+    }
+    uint32_t a = c->h[0], b = c->h[1], cc = c->h[2], d = c->h[3];
+    uint32_t e = c->h[4], f = c->h[5], g = c->h[6], h = c->h[7];
+    for (int i = 0; i < 64; i++) {
+        uint32_t S1 = ror32(e, 6) ^ ror32(e, 11) ^ ror32(e, 25);
+        uint32_t ch = (e & f) ^ (~e & g);
+        uint32_t t1 = h + S1 + ch + sha256_k[i] + w[i];
+        uint32_t S0 = ror32(a, 2) ^ ror32(a, 13) ^ ror32(a, 22);
+        uint32_t maj = (a & b) ^ (a & cc) ^ (b & cc);
+        uint32_t t2 = S0 + maj;
+        h = g; g = f; f = e; e = d + t1;
+        d = cc; cc = b; b = a; a = t1 + t2;
+    }
+    c->h[0] += a; c->h[1] += b; c->h[2] += cc; c->h[3] += d;
+    c->h[4] += e; c->h[5] += f; c->h[6] += g; c->h[7] += h;
+}
+
+static void sha256_init(struct sha256_ctx *c)
+{
+    c->h[0] = 0x6a09e667; c->h[1] = 0xbb67ae85; c->h[2] = 0x3c6ef372; c->h[3] = 0xa54ff53a;
+    c->h[4] = 0x510e527f; c->h[5] = 0x9b05688c; c->h[6] = 0x1f83d9ab; c->h[7] = 0x5be0cd19;
+    c->bits = 0; c->len = 0;
+}
+
+static void sha256_update(struct sha256_ctx *c, const void *data, size_t n)
+{
+    const unsigned char *p = (const unsigned char *)data;
+    c->bits += (uint64_t)n * 8;
+    while (n > 0) {
+        size_t take = 64 - c->len;
+        if (take > n) take = n;
+        memcpy(c->buf + c->len, p, take);
+        c->len += take; p += take; n -= take;
+        if (c->len == 64) { sha256_transform(c, c->buf); c->len = 0; }
+    }
+}
+
+static void sha256_hex(const void *data, size_t n, char out[65])
+{
+    struct sha256_ctx c;
+    sha256_init(&c);
+    sha256_update(&c, data, n);
+    uint64_t bits = c.bits;
+    unsigned char pad[72];
+    size_t plen = 0;
+    pad[plen++] = 0x80;
+    while ((c.len + plen) % 64 != 56) pad[plen++] = 0;
+    for (int i = 7; i >= 0; i--) pad[plen++] = (unsigned char)(bits >> (i * 8));
+    sha256_update(&c, pad, plen);
+    static const char hx[] = "0123456789abcdef";
+    for (int i = 0; i < 8; i++) {
+        uint32_t v = c.h[i];
+        for (int j = 0; j < 4; j++) {
+            unsigned char b = (unsigned char)(v >> (24 - j * 8));
+            out[i*8 + j*2] = hx[b >> 4];
+            out[i*8 + j*2 + 1] = hx[b & 15];
+        }
+    }
+    out[64] = 0;
+}
+
+static int auth_hexstr(const char *s, size_t n)
+{
+    if (!s || !n) return 0;
+    for (size_t i = 0; i < n; i++) if (hexval((unsigned char)s[i]) < 0) return 0;
+    return 1;
+}
+
+static void random_hex(char *out, size_t bytes)
+{
+    unsigned char buf[32];
+    if (bytes > sizeof(buf)) bytes = sizeof(buf);
+    size_t got = 0;
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd >= 0) {
+        while (got < bytes) {
+            ssize_t n = read(fd, buf + got, bytes - got);
+            if (n <= 0) break;
+            got += (size_t)n;
+        }
+        close(fd);
+    }
+    uint32_t x = (uint32_t)time(NULL) ^ ((uint32_t)getpid() << 16) ^ 0x9e3779b9u;
+    while (got < bytes) {
+        x = x * 1664525u + 1013904223u;
+        buf[got++] = (unsigned char)(x >> 24);
+    }
+    static const char hx[] = "0123456789abcdef";
+    for (size_t i = 0; i < bytes; i++) {
+        out[i*2] = hx[buf[i] >> 4];
+        out[i*2 + 1] = hx[buf[i] & 15];
+    }
+    out[bytes * 2] = 0;
+}
+
+static char g_auth_salt[33];
+static char g_auth_hash[65];
+static int g_auth_loaded;
+
+static void auth_sha_password(const char *salt, const char *pwd, char out[65])
+{
+    char tmp[192];
+    snprintf(tmp, sizeof(tmp), "%s:%s", salt, pwd);
+    sha256_hex(tmp, strlen(tmp), out);
+}
+
+static int auth_save_file(const char *salt, const char *hash)
+{
+    char tmp[128], content[192];
+    snprintf(tmp, sizeof(tmp), "%s.tmp.%d", AUTH_FILE, (int)getpid());
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0) return -1;
+    int n = snprintf(content, sizeof(content), "salt=%s\nhash=%s\n", salt, hash);
+    if (n <= 0 || n >= (int)sizeof(content) || write(fd, content, (size_t)n) != n) {
+        close(fd); unlink(tmp); return -1;
+    }
+    close(fd);
+    chmod(tmp, 0600);
+    if (rename(tmp, AUTH_FILE) != 0) { unlink(tmp); return -1; }
+    chmod(AUTH_FILE, 0600);
+    return 0;
+}
+
+static int auth_load_file(void)
+{
+    char buf[256];
+    int fd = open(AUTH_FILE, O_RDONLY);
+    if (fd < 0) return -1;
+    ssize_t n = read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0) return -1;
+    buf[n] = 0;
+    char salt[33] = "", hash[65] = "";
+    char *save = NULL;
+    for (char *line = strtok_r(buf, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        if (!strncmp(line, "salt=", 5) && strlen(line + 5) == 32) snprintf(salt, sizeof(salt), "%s", line + 5);
+        else if (!strncmp(line, "hash=", 5) && strlen(line + 5) == 64) snprintf(hash, sizeof(hash), "%s", line + 5);
+    }
+    if (strlen(salt) != 32 || strlen(hash) != 64 || !auth_hexstr(salt, 32) || !auth_hexstr(hash, 64))
+        return -1;
+    memcpy(g_auth_salt, salt, sizeof(salt));
+    memcpy(g_auth_hash, hash, sizeof(hash));
+    return 0;
+}
+
+static int auth_ensure_loaded(void)
+{
+    if (g_auth_loaded) return 1;
+    if (auth_load_file() == 0) {
+        g_auth_loaded = 1;
+        return 1;
+    }
+    char salt[33], hash[65];
+    random_hex(salt, 16);
+    auth_sha_password(salt, AUTH_DEFAULT_PASSWORD, hash);
+    if (auth_save_file(salt, hash) == 0)
+        fprintf(stderr, "webd: initialized %s with default password\n", AUTH_FILE);
+    else
+        fprintf(stderr, "webd: WARN cannot save %s, using default password in memory\n", AUTH_FILE);
+    memcpy(g_auth_salt, salt, sizeof(salt));
+    memcpy(g_auth_hash, hash, sizeof(hash));
+    g_auth_loaded = 1;
+    return 1;
+}
+
+static int ct_equal(const char *a, const char *b, size_t n)
+{
+    unsigned char d = 0;
+    for (size_t i = 0; i < n; i++) d |= (unsigned char)(a[i] ^ b[i]);
+    return d == 0;
+}
+
+static int auth_check_password(const char *pwd)
+{
+    if (!auth_ensure_loaded() || !pwd) return 0;
+    char h[65];
+    auth_sha_password(g_auth_salt, pwd, h);
+    return ct_equal(h, g_auth_hash, 64);
+}
+
+static int auth_is_default(void)
+{
+    if (!auth_ensure_loaded()) return 0;
+    char h[65];
+    auth_sha_password(g_auth_salt, AUTH_DEFAULT_PASSWORD, h);
+    return ct_equal(h, g_auth_hash, 64);
+}
+
+static void auth_make_token(char *out, size_t outsz)
+{
+    char exp[24], nonce[33], buf[256], mac[65];
+    unsigned long long t = (unsigned long long)time(NULL) + AUTH_TTL;
+    snprintf(exp, sizeof(exp), "%llx", t);
+    random_hex(nonce, 16);
+    snprintf(buf, sizeof(buf), "%s:%s:%s", g_auth_hash, exp, nonce);
+    sha256_hex(buf, strlen(buf), mac);
+    snprintf(out, outsz, "%s.%s.%s", exp, nonce, mac);
+}
+
+static int auth_token_valid(const char *tok)
+{
+    if (!auth_ensure_loaded() || !tok || !*tok) return 0;
+    const char *d1 = strchr(tok, '.');
+    if (!d1) return 0;
+    const char *d2 = strchr(d1 + 1, '.');
+    if (!d2 || strchr(d2 + 1, '.')) return 0;
+    size_t el = (size_t)(d1 - tok), nl = (size_t)(d2 - d1 - 1), ml = strlen(d2 + 1);
+    if (el == 0 || el > 16 || nl != 32 || ml != 64) return 0;
+    if (!auth_hexstr(tok, el) || !auth_hexstr(d1 + 1, nl) || !auth_hexstr(d2 + 1, ml)) return 0;
+    char exps[20], nonce[40], mac[80], buf[256], calc[65];
+    memcpy(exps, tok, el); exps[el] = 0;
+    memcpy(nonce, d1 + 1, nl); nonce[nl] = 0;
+    memcpy(mac, d2 + 1, ml); mac[ml] = 0;
+    unsigned long long exp = strtoull(exps, NULL, 16);
+    unsigned long long now = (unsigned long long)time(NULL);
+    if (exp < now || exp > now + AUTH_TTL + 3600) return 0;
+    snprintf(buf, sizeof(buf), "%s:%s:%s", g_auth_hash, exps, nonce);
+    sha256_hex(buf, strlen(buf), calc);
+    return ct_equal(calc, mac, 64);
+}
+
+static int cookie_value(const char *name, char *out, size_t outsz)
+{
+    if (!g_cookie[0] || !out || outsz == 0) return 0;
+    size_t nl = strlen(name);
+    const char *p = g_cookie;
+    while (*p) {
+        while (*p == ' ' || *p == '\t' || *p == ';') p++;
+        if (!*p) break;
+        const char *semi = strchr(p, ';');
+        const char *eq = strchr(p, '=');
+        if (!eq || (semi && eq > semi)) {
+            if (!semi) break;
+            p = semi + 1;
+            continue;
+        }
+        size_t kl = (size_t)(eq - p);
+        if (kl == nl && !strncasecmp(p, name, kl)) {
+            const char *v = eq + 1;
+            const char *end = semi ? semi : v + strlen(v);
+            size_t vl = (size_t)(end - v);
+            if (vl >= outsz) vl = outsz - 1;
+            memcpy(out, v, vl);
+            out[vl] = 0;
+            return 1;
+        }
+        if (!semi) break;
+        p = semi + 1;
+    }
+    return 0;
+}
+
+static int auth_request_ok(void)
+{
+    if (!auth_ensure_loaded()) return 0;
+    char tok[160];
+    return cookie_value(AUTH_COOKIE, tok, sizeof(tok)) && auth_token_valid(tok);
 }
 
 /* Send one command line to plugin-mgr control socket, read JSON reply. */
@@ -1152,6 +1470,58 @@ static int handle_api_panel(int cfd, const char *path, int head_only)
     return rc;
 }
 
+static int handle_api_login(int cfd, const char *body, int head_only)
+{
+    char pwd[128];
+    if (!get_param(body, "password", pwd, sizeof(pwd)) || !pwd[0])
+        return http_json(cfd, 400, "{\"ok\":false,\"error\":\"请输入密码\"}", head_only);
+    if (!auth_check_password(pwd)) {
+        usleep(250000);
+        return http_json(cfd, 401, "{\"ok\":false,\"error\":\"密码错误\"}", head_only);
+    }
+    char tok[160], cookie[256];
+    auth_make_token(tok, sizeof(tok));
+    snprintf(cookie, sizeof(cookie),
+             "Set-Cookie: " AUTH_COOKIE "=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict\r\n",
+             tok, AUTH_TTL);
+    return http_json_ex(cfd, 200, "{\"ok\":true}", cookie, head_only);
+}
+
+static int handle_api_logout(int cfd, int head_only)
+{
+    return http_json_ex(cfd, 200, "{\"ok\":true}",
+                        "Set-Cookie: " AUTH_COOKIE "=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict\r\n",
+                        head_only);
+}
+
+static int handle_api_password(int cfd, const char *body, int head_only)
+{
+    char oldp[128], newp[128];
+    if (!get_param(body, "old", oldp, sizeof(oldp)) || !get_param(body, "new", newp, sizeof(newp)))
+        return http_json(cfd, 400, "{\"ok\":false,\"error\":\"缺少参数\"}", head_only);
+    if (!auth_check_password(oldp)) {
+        usleep(250000);
+        return http_json(cfd, 401, "{\"ok\":false,\"error\":\"原密码错误\"}", head_only);
+    }
+    size_t nl = strlen(newp);
+    if (nl < 4 || nl > 64)
+        return http_json(cfd, 400, "{\"ok\":false,\"error\":\"新密码长度需为 4..64 字节\"}", head_only);
+    char salt[33], hash[65];
+    random_hex(salt, 16);
+    auth_sha_password(salt, newp, hash);
+    if (auth_save_file(salt, hash) != 0)
+        return http_json(cfd, 500, "{\"ok\":false,\"error\":\"无法保存密码文件\"}", head_only);
+    memcpy(g_auth_salt, salt, sizeof(salt));
+    memcpy(g_auth_hash, hash, sizeof(hash));
+    g_auth_loaded = 1;
+    char tok[160], cookie[256];
+    auth_make_token(tok, sizeof(tok));
+    snprintf(cookie, sizeof(cookie),
+             "Set-Cookie: " AUTH_COOKIE "=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict\r\n",
+             tok, AUTH_TTL);
+    return http_json_ex(cfd, 200, "{\"ok\":true}", cookie, head_only);
+}
+
 static int handle_api_get(int cfd, const char *path, const char *query, int head_only)
 {
     char id[64];
@@ -1160,6 +1530,12 @@ static int handle_api_get(int cfd, const char *path, const char *query, int head
     }
     if (!strcmp(path, "/api/health")) {
         return http_json(cfd, 200, "{\"ok\":true,\"service\":\"webd\"}", head_only);
+    }
+    if (!strcmp(path, "/api/session")) {
+        char out[96];
+        snprintf(out, sizeof(out), "{\"ok\":true,\"authenticated\":%s,\"default_password\":%s}",
+                 auth_request_ok() ? "true" : "false", auth_is_default() ? "true" : "false");
+        return http_json(cfd, 200, out, head_only);
     }
     if (!strcmp(path, "/api/system")) {
         return handle_api_system(cfd, head_only);
@@ -1220,11 +1596,26 @@ static int handle_api_get(int cfd, const char *path, const char *query, int head
     return http_json(cfd, 404, "{\"ok\":false,\"error\":\"unknown api\"}", head_only);
 }
 
+/* Run a control command from a detached child so the HTTP response can be
+ * flushed before plugin-mgr stops/restarts this webd instance. */
+static void schedule_ctl_async(const char *cmd, int delay_ms)
+{
+    pid_t pid = fork();
+    if (pid != 0) return; /* parent continues; on fork failure fall through synchronously */
+    setsid();
+    signal(SIGPIPE, SIG_IGN);
+    if (delay_ms > 0) usleep((useconds_t)delay_ms * 1000);
+    char out[4096];
+    ctl_cmd(cmd, out, sizeof(out));
+    _exit(0);
+}
+
 static int handle_api_action(int cfd, int head_only)
 {
     char action[32], id[64], cmd[160];
     if (!get_param(g_body, "action", action, sizeof(action)) || !valid_id(action))
         return http_json(cfd, 400, "{\"ok\":false,\"error\":\"invalid action\"}", head_only);
+    int self_web = 0;
     if (!strcasecmp(action, "scan") || !strcasecmp(action, "update") ||
         (!strcasecmp(action, "reload") && !get_param(g_body, "id", id, sizeof(id)))) {
         snprintf(cmd, sizeof(cmd), "SCAN");
@@ -1237,6 +1628,13 @@ static int handle_api_action(int cfd, int head_only)
         if (!get_param(g_body, "id", id, sizeof(id)) || !valid_id(id))
             return http_json(cfd, 400, "{\"ok\":false,\"error\":\"invalid plugin id\"}", head_only);
         snprintf(cmd, sizeof(cmd), "%s %s", action, id);
+        self_web = !strcasecmp(id, "web") &&
+                   (!strcasecmp(action, "reload") || !strcasecmp(action, "restart"));
+    }
+    if (self_web) {
+        int rc = http_json(cfd, 200, "{\"ok\":true,\"reloaded\":\"web\",\"pending\":true}", head_only);
+        schedule_ctl_async(cmd, 350);
+        return rc;
     }
     if (ctl_cmd(cmd, g_ctl, sizeof(g_ctl)) != 0)
         return http_json(cfd, 503, "{\"ok\":false,\"error\":\"plugin-mgr unavailable\"}", head_only);
@@ -1444,6 +1842,7 @@ static int handle_client(int cfd)
     tv.tv_usec = 0;
     setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, (const char *)&tv, sizeof(tv));
     setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, (const char *)&tv, sizeof(tv));
+    g_cookie[0] = 0;
 
     size_t total = 0;
     char *hend = NULL;
@@ -1509,8 +1908,23 @@ static int handle_client(int cfd)
             if (cl < 0 || cl > (long long)MAX_UPLOAD)
                 return http_text(cfd, 413, "Payload Too Large\n", head_only);
             content_len = (size_t)cl;
+        } else if (!strncasecmp(p, "Cookie:", 7)) {
+            char *v = p + 7;
+            while (*v == ' ' || *v == '\t') v++;
+            snprintf(g_cookie, sizeof(g_cookie), "%s", v);
         }
         p = nl + 2;
+    }
+
+    /* Auth gate: only health/session/login/logout are public APIs; static
+     * files stay public so the login overlay can load. */
+    if (!strncmp(g_path, "/api/", 5)) {
+        int public_api = !strcmp(g_path, "/api/health") ||
+                         !strcmp(g_path, "/api/session") ||
+                         !strcmp(g_path, "/api/login") ||
+                         !strcmp(g_path, "/api/logout");
+        if (!public_api && !auth_request_ok())
+            return http_json(cfd, 401, "{\"ok\":false,\"error\":\"unauthorized\"}", head_only);
     }
 
     size_t body_got = total - hlen;
@@ -1543,6 +1957,9 @@ static int handle_client(int cfd)
         return handle_api_plugin_proxy(cfd, g_path, method, g_query, g_body, content_len, head_only);
 
     if (is_post) {
+        if (!strcmp(g_path, "/api/login")) return handle_api_login(cfd, g_body, head_only);
+        if (!strcmp(g_path, "/api/logout")) return handle_api_logout(cfd, head_only);
+        if (!strcmp(g_path, "/api/password")) return handle_api_password(cfd, g_body, head_only);
         if (!strcmp(g_path, "/api/files/op")) return handle_api_file_op(cfd, head_only);
         if (!strcmp(g_path, "/api/action")) return handle_api_action(cfd, head_only);
         return http_json(cfd, 404, "{\"ok\":false,\"error\":\"unknown api\"}", head_only);

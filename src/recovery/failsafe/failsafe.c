@@ -356,6 +356,7 @@ static void flash_chunk_handler(enum httpd_uri_handler_status status,
 	struct httpd_form_value *val_off = httpd_request_find_value(request, "offset");
 	struct httpd_form_value *val_len = httpd_request_find_value(request, "len");
 	struct httpd_form_value *val_mode = httpd_request_find_value(request, "mode");
+	struct httpd_form_value *val_nonce = httpd_request_find_value(request, "nonce");
 	int mode = 0;		/* 0 legacy erase+write, 1 erase-only, 2 write-only */
 
 	if (val_mode) {
@@ -460,25 +461,53 @@ static void flash_chunk_handler(enum httpd_uri_handler_status status,
 
 	flash_addr = part_base + chunk_offset;
 
+	/* Build a cache key from content MD5 + optional host nonce, so a second
+	 * same-size image in the same Failsafe session is not mistaken for a
+	 * retry of the previous request. */
+	char chunk_hash[33] = "";
+	char nonce[65] = "";
+	if (mode != 1 && val_chunk) {
+		u8 hsum[16];
+		MD5Context mctx;
+		static const char hexchars[] = "0123456789abcdef";
+		MD5Init(&mctx);
+		MD5Update(&mctx, val_chunk->data, chunk_len);
+		MD5Final(hsum, &mctx);
+		for (int i = 0; i < 16; i++) {
+			chunk_hash[i * 2] = hexchars[(hsum[i] >> 4) & 0xf];
+			chunk_hash[i * 2 + 1] = hexchars[hsum[i] & 0xf];
+		}
+		chunk_hash[32] = '\0';
+	}
+	if (val_nonce && val_nonce->size > 0) {
+		size_t nn = val_nonce->size < sizeof(nonce) - 1 ? val_nonce->size : sizeof(nonce) - 1;
+		memcpy(nonce, val_nonce->data, nn);
+		nonce[nn] = '\0';
+	}
+
 	/*
 	 * Idempotent retry protection: if the host retried the exact same
-	 * /flash_chunk request because the previous HTTP response was lost,
-	 * return the cached result immediately without re-erasing/re-writing.
+	 * /flash_chunk request (same mode, address, length, content hash and
+	 * nonce) because the previous HTTP response was lost, return the cached
+	 * result immediately without re-erasing/re-writing.
 	 */
 	static int last_chunk_valid;
 	static int last_chunk_mode;
 	static u32 last_chunk_addr;
 	static u32 last_chunk_len;
+	static char last_chunk_hash[33];
+	static char last_chunk_nonce[65];
 	static ulong last_chunk_erase_ms;
 	static ulong last_chunk_write_ms;
 
 	if (last_chunk_valid && last_chunk_mode == mode &&
-	    last_chunk_addr == flash_addr && last_chunk_len == chunk_len) {
-		printf("[FLASH_CHUNK]: Retry detected for phys=0x%08X len=0x%X mode=%d, returning cached OK\n",
-		       flash_addr, chunk_len, mode);
+	    last_chunk_addr == flash_addr && last_chunk_len == chunk_len &&
+	    !strcmp(last_chunk_hash, chunk_hash) && !strcmp(last_chunk_nonce, nonce)) {
+		printf("[FLASH_CHUNK]: Retry detected for phys=0x%08X len=0x%X mode=%d hash=%.8s, returning cached OK\n",
+		       flash_addr, chunk_len, mode, chunk_hash);
 		snprintf(resp_json, sizeof(resp_json),
 			 "{\"status\":\"ok\",\"mode\":%d,\"written\":%u,\"offset\":%u,"
-			 "\"erase_ms\":%lu,\"write_ms\":%lu}",
+			 "\"erase_ms\":%lu,\"write_ms\":%lu,\"cached\":1}",
 			 mode, chunk_len, chunk_offset,
 			 last_chunk_erase_ms, last_chunk_write_ms);
 		response->status = HTTP_RESP_STD;
@@ -545,6 +574,10 @@ static void flash_chunk_handler(enum httpd_uri_handler_status status,
 	last_chunk_mode = mode;
 	last_chunk_addr = flash_addr;
 	last_chunk_len = chunk_len;
+	strncpy(last_chunk_hash, chunk_hash, sizeof(last_chunk_hash) - 1);
+	last_chunk_hash[sizeof(last_chunk_hash) - 1] = '\0';
+	strncpy(last_chunk_nonce, nonce, sizeof(last_chunk_nonce) - 1);
+	last_chunk_nonce[sizeof(last_chunk_nonce) - 1] = '\0';
 	last_chunk_erase_ms = erase_ms;
 	last_chunk_write_ms = write_ms;
 

@@ -67,3 +67,6 @@ RAM 实测（经用户确认，经现有 19D2:0256 BootLoader 下载 117,096 B �
     但 printf/vprintf/puts/putc 完整保留并指向该路径；未增加日志缓冲或 Web 日志接口。
   - 尚未实测刷写路径；仍需确认写路径/是否替换默认恢复平台后再动 Flash。
 - 2026-12-24 清理旧版数据：firmware/v6-v9、旧 out/rollback、tools/build/work、tools/flash/legacy、旧版报告与旧构建/预览脚本已移除；仅保留 firmware/v10、backup、当前 P2 记录与 stock-uboot-re 分析产物（旧版记录中的 legacy/out 路径仅作历史说明）。
+
+
+[2026-12-25 P2 更新] /flash_chunk 重试缓存改为键 = mode/地址/长度 + 内容 MD5 + optional nonce，避免同一 Failsafe 会话内重复刷同尺寸 rootfs 被误判为 retry 而跳过擦写。新产物: backup/recovery-p2/u-boot-diag-p2.bin 与 tools/flash/u-boot-diag.bin，117,608 B，MD5 fb153c6692bbaf03e48c48d8971d0289，SHA-256 c117ef63f7ed73fa45118faac29c4ee9d1db9881364bf25b8d3f41345b751c80；entry 0x21DF0000，.rel.dyn 0 字节。旧 117,096 B / 672b9569… 备份于临时目录 recovery_p2_backup_672b。

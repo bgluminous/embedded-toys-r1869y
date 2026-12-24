@@ -121,6 +121,24 @@
   <div id="content"></div>
   <div id="actions" class="flex"></div>
 </dialog>
+<div id="login" hidden>
+  <form id="loginForm" class="loginbox" autocomplete="off">
+    <strong class="brand">R1869Y 管理控制台</strong>
+    <p>请输入管理密码</p>
+    <input id="loginPwd" type="password" maxlength="64" placeholder="管理密码" autocomplete="current-password" aria-label="管理密码">
+    <button id="loginBtn" type="submit" class="primary">登录</button>
+    <p id="loginMsg" class="loginmsg" role="alert"></p>
+    <small>默认密码 r1869y，登录后可在“插件使用指南”中修改或退出登录</small>
+  </form>
+</div>
+<div id="reconnect" hidden>
+  <div class="reconnectbox">
+    <span class="spinner" aria-hidden="true"></span>
+    <strong id="reconnectTitle">Web 服务正在重启…</strong>
+    <p id="reconnectSub">正在等待新版本就绪，完成后页面会自动刷新。</p>
+    <button id="reconnectRetry" type="button" class="primary" hidden>刷新页面</button>
+  </div>
+</div>
 <div id="toast" role="status" hidden></div>
 <div id="memtip" role="tooltip" hidden></div>
 <div id="usagetip" role="tooltip" hidden></div>

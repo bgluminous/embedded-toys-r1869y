@@ -21,7 +21,7 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"2", ssh:"1", wifi:"2", adb:"2"}
+  var pluginVersions = {web:"3", ssh:"1", wifi:"2", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":89488,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
@@ -306,6 +306,10 @@ MOCK_JS = r"""
       return Promise.resolve({ok: true, status: 200, text: function () { return Promise.resolve(txt); }});
     }
     if (u.indexOf("/api/health") === 0) return reply({ ok: true, service: "webd-offline-preview" });
+    if (u.indexOf("/api/session") === 0) return reply({ ok: true, authenticated: true, default_password: false });
+    if (u.indexOf("/api/login") === 0 && opts.method === "POST") return reply({ ok: true });
+    if (u.indexOf("/api/logout") === 0 && opts.method === "POST") return reply({ ok: true });
+    if (u.indexOf("/api/password") === 0 && opts.method === "POST") return reply({ ok: true });
     if (u.indexOf("/api/status") === 0) {
       var id = new URLSearchParams(u.split("?")[1] || "").get("id");
       var x = find(id);

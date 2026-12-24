@@ -3486,11 +3486,35 @@ static const char *plugin_state_str(const struct plugin *p)
     return "starting";
 }
 
-/* Sum RSS of all processes in the plugin's process group/session (setsid pid). */
-static void plugin_mem_scan(const struct plugin *p, int *mem_kb, int *procs)
+/* Sum PSS (proportional set size) from /proc/<pid>/smaps for a process. Returns
+ * -1 if smaps/Pss is unavailable. PSS avoids double-counting shared pages. */
+static int proc_pss_kb(long pid)
+{
+    char path[64], line[256];
+    snprintf(path, sizeof(path), "/proc/%ld/smaps", pid);
+    FILE *f = fopen(path, "r");
+    if (!f) return -1;
+    long sum = 0;
+    int found = 0;
+    while (fgets(line, sizeof(line), f)) {
+        if (strncmp(line, "Pss:", 4) == 0) {
+            char *p = line + 4;
+            while (*p == ' ' || *p == '\t') p++;
+            long kb = strtol(p, NULL, 10);
+            if (kb > 0) sum += kb;
+            found = 1;
+        }
+    }
+    fclose(f);
+    return found ? (int)sum : -1;
+}
+
+/* Sum PSS (or RSS fallback) of all processes in the plugin's process group/session. */
+static void plugin_mem_scan(const struct plugin *p, int *mem_kb, int *procs, int *rss_fallback)
 {
     *mem_kb = 0;
     *procs = 0;
+    *rss_fallback = 0;
     if (p->pid <= 0) return;
     DIR *d = opendir("/proc");
     if (!d) return;
@@ -3522,7 +3546,13 @@ static void plugin_mem_scan(const struct plugin *p, int *mem_kb, int *procs)
             else if (idx == 21) { rss_pages = strtol(tok, NULL, 10); break; }
         }
         if (pid == target || pgrp == target || session == target) {
-            if (rss_pages > 0) *mem_kb += (int)(rss_pages * page_kb);
+            int pss = proc_pss_kb(pid);
+            if (pss > 0) {
+                *mem_kb += pss;
+            } else {
+                if (rss_pages > 0) *mem_kb += (int)(rss_pages * page_kb);
+                *rss_fallback = 1;
+            }
             (*procs)++;
         }
     }
@@ -3531,8 +3561,8 @@ static void plugin_mem_scan(const struct plugin *p, int *mem_kb, int *procs)
 
 static void ctl_add_plugin_obj(const struct plugin *p)
 {
-    int mem_kb = 0, procs = 0;
-    plugin_mem_scan(p, &mem_kb, &procs);
+    int mem_kb = 0, procs = 0, rss_fallback = 0;
+    plugin_mem_scan(p, &mem_kb, &procs, &rss_fallback);
     ctl_add("{\"id\":"); ctl_add_json_str(p->id);
     ctl_add(",\"name\":"); ctl_add_json_str(p->name);
     ctl_add(",\"version\":"); ctl_add_json_str(p->version);
@@ -3551,7 +3581,8 @@ static void ctl_add_plugin_obj(const struct plugin *p)
     ctl_add(",\"cfg_disk\":"); ctl_add_json_str(p->cfg ? p->cfg_disk : "");
     ctl_add(",\"has_update\":%s", p->has_update ? "true" : "false");
     ctl_add(",\"pkg_size\":%llu", p->pkg_size);
-    ctl_add(",\"mem_kb\":%d,\"procs\":%d", mem_kb, procs);
+    ctl_add(",\"mem_kb\":%d,\"procs\":%d,\"mem_mode\":\"%s\"",
+            mem_kb, procs, (procs > 0 && !rss_fallback) ? "pss" : "rss");
     ctl_add(",\"health_port\":%d", p->health_port);
     ctl_add(",\"files\":[");
     for (int i = 0; i < p->nfiles; i++) {

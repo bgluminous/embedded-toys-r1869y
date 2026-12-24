@@ -82,21 +82,44 @@ else
 fi
 echo "mounts: img=$IMG_OK nv=$NV_OK"
 
-# --- first-boot seed: Web management page + web plugin package (local source) ---
-# First boot only: copy /usr/share/web/* and /usr/share/packages/web.xil into userdata.
-# Existing userdata with .web_seeded is left untouched (update userdata manually on rootfs-only upgrades).
-if [ ! -f /mnt/userdata/srv/.web_seeded ] && [ -d /usr/share/web ]; then
-    echo "seeding /mnt/userdata/srv/web and web plugin package"
-    mkdir -p /mnt/userdata/srv/web /mnt/userdata/plugins
-    cp /usr/share/web/* /mnt/userdata/srv/web/ 2>/dev/null
+# --- rootfs seed sync: Web management page + web plugin package (local source) ---
+# /mnt/userdata/srv/.web_seeded stores an md5 seed id derived from the rootfs
+# /usr/share/web/* and /usr/share/packages/web.xil contents. A missing or old
+# marker triggers a (re)seed, so flashing a newer rootfs updates srv/web and
+# web.xil while keeping the rest of userdata and wifi.cfg. Extra user files in
+# srv/web are left alone; files with the same names are overwritten.
+if [ -d /usr/share/web ]; then
+    seed_src=""
+    for f in /usr/share/web/*; do
+        [ -f "$f" ] || continue
+        seed_src="$seed_src$f "
+    done
     if [ -f /usr/share/packages/web.xil ]; then
-        cp /usr/share/packages/web.xil /mnt/userdata/plugins/web.xil 2>/dev/null
+        seed_src="$seed_src/usr/share/packages/web.xil"
     fi
-    echo 1 > /mnt/userdata/srv/.web_seeded
-    sync
-    echo "web seeded: web=$(ls /mnt/userdata/srv/web | tr '\n' ' ') pkg=$(ls /mnt/userdata/plugins | tr '\n' ' ')"
+    seed_id=""
+    if [ -n "$seed_src" ]; then
+        seed_id=$(md5sum $seed_src 2>/dev/null | md5sum 2>/dev/null | cut -d' ' -f1)
+    fi
+    old_seed=""
+    if [ -f /mnt/userdata/srv/.web_seeded ]; then
+        old_seed=$(cat /mnt/userdata/srv/.web_seeded 2>/dev/null)
+    fi
+    if [ -n "$seed_id" ] && [ "$old_seed" != "$seed_id" ]; then
+        echo "updating/seed /mnt/userdata/srv/web and web plugin package (marker '$old_seed' -> '$seed_id')"
+        mkdir -p /mnt/userdata/srv/web /mnt/userdata/plugins
+        cp /usr/share/web/* /mnt/userdata/srv/web/ 2>/dev/null
+        if [ -f /usr/share/packages/web.xil ]; then
+            cp /usr/share/packages/web.xil /mnt/userdata/plugins/web.xil 2>/dev/null
+        fi
+        echo "$seed_id" > /mnt/userdata/srv/.web_seeded
+        sync
+        echo "web seeded: marker=$seed_id web=$(ls /mnt/userdata/srv/web | tr '\n' ' ') pkg=$(ls /mnt/userdata/plugins | tr '\n' ' ')"
+    else
+        echo "web seed skipped (marker matches rootfs seed or source missing)"
+    fi
 else
-    echo "web seed skipped (already seeded or /usr/share/web missing)"
+    echo "web seed skipped (/usr/share/web missing)"
 fi
 
 # --- vendor misc device (some vendor libs open it) ---

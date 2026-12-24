@@ -3,7 +3,7 @@
 本目录的 `u-boot-diag.bin` 是 **R1869Y 专用精简 Web Failsafe v8 恢复平台**（读取 mtd0 动态分区表；v10 最终表为 rootfs 576K/18 块 @0x408000、userdata 3488K/109 块 @0x498000，6 个分区连续占满 8MiB）：
 只支持 `XM25QU64C 8MB SPI NOR`（v8/v9 640K rootfs 与 v10 576K rootfs 均可由动态分区表识别），默认设备 IP `10.11.11.1`（与正常 Linux 统一），内置 DHCP 池 `10.11.11.100~200`；USB RNDIS `0D00:0721`。PC 侧 RNDIS 网卡固定设静态 `10.11.11.100/24`（无网关）即可在正常 Linux（`19D2:0581`）与恢复平台（`0D00:0721`）之间通用。
 页面只保留“固件刷写 / 备份导出 / 闪存分区”，已移除 Flash Profile、NAND、Bootargs、diag/memtest/reboot 等功能。
-本目录默认 `u-boot-diag.bin` 为 **P2**：**117,096 B**，MD5 `672b956964cb95ef737dd44a70364f93`，128K 余 **13,976 B**（160K 余 46,744 B）；极简 first-fit 分配器替换 dlmalloc，保留全部 `printf` 日志并直写 PL011 `uart1 @ 0x1408000`（`skip-init`，无额外日志缓冲/Web 接口），去掉通用 console/stdio/DM serial 栈与 `exports/jumptable`/display 初始化；已下载到 RAM 实测通过（Web Failsafe、最终 v10 动态分区表、页面 gzip、只读备份），**未写 Flash，写路径尚未实测**。旧 P0/P1 候选及旧版恢复 U-Boot 备份已清理。
+本目录默认 `u-boot-diag.bin` 为 **P2**：**117,608 B**，MD5 `fb153c6692bbaf03e48c48d8971d0289`，128K 余 **13,464 B**（160K 余 46,744 B）；极简 first-fit 分配器替换 dlmalloc，保留全部 `printf` 日志并直写 PL011 `uart1 @ 0x1408000`（`skip-init`，无额外日志缓冲/Web 接口），去掉通用 console/stdio/DM serial 栈与 `exports/jumptable`/display 初始化；已下载到 RAM 实测通过（Web Failsafe、最终 v10 动态分区表、页面 gzip、只读备份），**未写 Flash，写路径尚未实测**。旧 P0/P1 候选及旧版恢复 U-Boot 备份已清理。
 
 恢复平台已多次实测：`/version` 返回 `U-Boot 2027.01 [R1869Y Web Failsafe v8]`；`/get_partitions` 返回 7 项分区（zloader 32K @0x0、nvrofs 32K @0x8000、uboot 160K @0x10000、imagefs 3904K @0x38000、**v10 rootfs 576K @0x408000**、userdata 3488K/109 块 @0x498000、raw 8192K；v8/v9 旧表仍显示 rootfs 640K/userdata 3424K；此前 576K 布局已实测 `/get_partitions` 显示 rootfs 576 KB，最终 mtd0 表已由冷启动 `/proc/mtd` 确认 mtd4=00090000/mtd5=00368000）；`/`、`/style.css`、`/main.js`、`/flashing.html`、`/fail.html` 均 200 gzip。
 v10 分区调整刷写（均先经 question 确认）：① 缩 mtd4 640K→576K：先写中间 mtd0（MD5 `5dcc2ad94f6002b32234cef70853c290`，erase 132 ms / write 68 ms，保留 0x58 USB 窗口），冷启动 `/proc/mtd` mtd4=0x90000，0x498000–0x4A8000 暂留 64K 间隙；② 将 64K 间隙并入 userdata：先 `/backup?part=userdata` 备份 3,506,176 B（MD5 `579ddf29db22d60c428d093ff0d6c0c6`），迁移镜像 = 旧 JFFS2 原样 + 末尾 2 个正确 cleanmarker 块 = 3,571,712 B（MD5 `ee9ed16256fb3c5390d278a9f9db7296`），用 `/flash_chunk part=raw` 在 raw 偏移 `0x498000` 擦除（erase 11,611 ms）+ 256K 分块写入（约 16.5 s），`/backup?part=raw` 回读切片 MD5 完全一致；再 `/upload zloader` + `/flash_step` 写最终 mtd0（MD5 `c3df06b2beea016dbe16bb054c52b9c4`，rootfs 576K + userdata `0x498000/0x368000`，erase 132 ms / write 69 ms）；冷启动 `/proc/mtd` 确认 mtd4=00090000（18 块）、mtd5=00368000（3488K/109 块），userdata 内容与四插件/缓存/文件管理/WiFi/ADB/SSH/Web 正常。随后仅刷最终 576K rootfs（589,824 B，SquashFS 565,248 B / 552.0 KiB / 95.8%，MD5 `17e31a9f08946f122ce48e3351b0229d`），两遍 `erase` 1,891 ms + `write` 1,622 ms，`/backup?part=rootfs` 回读 MD5 一致（`ROOTFS_VERIFY_OK`）。最终 6 个分区连续占满 8MiB，无未分配间隙。
@@ -15,7 +15,7 @@ v10 分区调整刷写（均先经 question 确认）：① 缩 mtd4 640K→576K
 | 文件 | 说明 |
 |---|---|
 | `openloader.bin` | BootLoader 第一阶段加载器 |
-| `u-boot-diag.bin` | R1869Y 专用 Web Failsafe v8 恢复平台 U-Boot，**P2 默认：117,096 B，MD5 `672b956964cb95ef737dd44a70364f93`**（极简 first-fit 分配器 + 保留 printf 日志直写 PL011 UART1 + 去 console/stdio/DM serial 栈；启动时读取 mtd0 动态分区表，可识别 v10 576K rootfs 布局；静态默认表仍为 640K 仅作无表兜底） |
+| `u-boot-diag.bin` | R1869Y 专用 Web Failsafe v8 恢复平台 U-Boot，**P2 默认：117,608 B，MD5 `fb153c6692bbaf03e48c48d8971d0289`**（极简 first-fit 分配器 + 保留 printf 日志直写 PL011 UART1 + 去 console/stdio/DM serial 栈；启动时读取 mtd0 动态分区表，可识别 v10 576K rootfs 布局；静态默认表仍为 640K 仅作无表兜底） |
 | `zx_usb_download.py` | BootLoader `19D2:0256` 两阶段下载脚本 |
 | `boot_to_bootloader.py` | 一键：启动 `19D2:0256` 监听 → SSH 重启设备（`--host` 默认 `10.11.11.1`）→ 捕获 BootLoader 并下载 `openloader.bin` + `u-boot-diag.bin` → 等待 Web Failsafe；`--wait-only` 仅监听 |
 | `zloader_usb_boot.py` | 恢复平台下切换 zloader USB 启动窗口（默认用 release/v10 的 `mtd0_v10_table.bin` / `mtd0_v10_table_orig.bin`），`--image` 可写指定 32KB mtd0 镜像：`restore` 写 0x5A（关闭 8s 窗口），`enable` 写 0x58（开启） |
@@ -56,7 +56,7 @@ python .\flash_full.py
 # 等价于：python .\flash_full.py ..\..\release\v10\flash_v10_full_8MiB.bin
 ```
 
-写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `822f4f7b5867eea29e9dec46002a865c`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 当前整片 md5 `1ae8f95c349ba2134040c1d9ad7227a7`、默认 userdata MD5 `822f4f7b5867eea29e9dec46002a865c`（v2 插件版离线镜像：wifi v2 / web v2 / adb v2 / ssh v1；**尚未整片刷入设备**；设备此前整片刷入后通过 userdata 热更新部署上一版并保留 wifi.cfg）。
+写完整片后设备停止响应/进入待机，需彻底拔掉 USB 等 2 秒再插回冷启动。v10 整片会重写分区表并写入预置默认 userdata JFFS2（含 `adb.xil`/`ssh.xil`/`web.xil`/`wifi.xil` 与 `wifi.cfg`，不再创建 `usbdisk.img`）；首启仍自动播种 `srv/web` 新控制台与 `web.xil`，`/etc_rw/psnv` 由首次启动重建，四个默认插件自动运行，无需手工上传。mtd0 为 USB 启动窗口版 0x58 且 rootfs 576K + userdata 0x498000/3488K；整片 mtd5 默认镜像 3,571,712 B（3488K/109 块，`mtd5_userdata_default_3488k.bin`，MD5 `4a41d69ec0d6c531bd813ac6a2c62009`），6 个分区连续占满 8MiB、无间隙；正常 Linux 的 USB 只枚举 `rndis,adb`，Windows 不再出现 `F:` 盘。v10 当前整片 md5 `fd0ee1c6f33a770750315e5448b14d2e`、默认 userdata MD5 `4a41d69ec0d6c531bd813ac6a2c62009`（v3 插件版离线整片：wifi v2 / web v3 / adb v2 / ssh v1；**整片尚未整片刷入设备**；设备已通过只刷 rootfs `16110292…` + 冷启动验证，userdata 保留并自动升级到 web v3，保留 `wifi.cfg` 与 `.web.auth`）。
 
 ## 仅刷 rootfs
 
@@ -67,7 +67,7 @@ python .\flash_rootfs_chunk.py
 # 等价于：python .\flash_rootfs_chunk.py ..\..\release\v10\mtd4_rootfs_clean_576k.bin
 ```
 
-v10 当前离线 rootfs 576K（md5 `51c16b9d64407a5e6e1dbcfa0e6128e6`，589,824 B；SquashFS 569,344 B / 556.0 KiB / 96.5%；0xFF 余量 20 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 106,904 B、`webd` 86,292 B 封装在 `web.xil` 47,449 B v2 中、新面板含通用槽位与 `panel.js` 扩展加载器、已移除“来源”列与来源筛选）。旧版同尺寸 rootfs 已用此方式刷入并回读校验一致（`ROOTFS_VERIFY_OK`，erase 1,891 ms / write 1,622 ms），不改分区表/userdata/zloader（分区表已提前写为最终 mtd0：rootfs 576K @0x408000 + userdata 3488K/109 块 @0x498000）。脚本先 multipart `mode=erase` 再 `mode=write`，回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。注意：若设备 userdata 已有 `/mnt/userdata/srv/.web_seeded`，旧 `srv/web` 与新本地包不会被 rootfs 自动覆盖/补种，需热更新 `/mnt/userdata/srv/web` 与 `/mnt/userdata/plugins/*`（本次已手工更新 Web 三文件并把旧 `srv/packages` 迁到 `/mnt/userdata/plugins` 并清理旧 `usbdisk.img`）。
+v10 当前 rootfs 576K（md5 `16110292116e7a6c49752f1e128fefe8`，589,824 B；SquashFS 577,536 B / 564.0 KiB / 97.9%；0xFF 余量 12 KiB；含 `functions=rndis,adb` 的 usb-gadget、无 `/etc/usbdisk.img`、`plugin-mgr` 107,288 B（PSS 内存统计）、`webd` 96,512 B（登录认证/会话/热重载延迟响应）封装在 `web.xil` 53,166 B v3 中、版本化 Web 种子同步 boot 脚本、新面板含通用槽位与 `panel.js` 扩展加载器、已移除“来源”列与来源筛选）。**已用此方式刷入当前 rootfs 并回读校验一致**（`ROOTFS_VERIFY_OK`，erase 1,907 ms / write 1,700 ms），冷启动验证 mtd4=00090000；`/mnt/userdata/srv/.web_seeded` 从旧标记 `1` 自动升级为 `db3d4a07252ba28fe0e151d9a326de9a`，自动更新 `srv/web` 三文件与 `web.xil` v3，同时保留 `wifi.cfg`/`.web.auth` 等 userdata。脚本先 multipart `mode=erase` 再 `mode=write`（带每次随机 nonce；恢复平台 `/flash_chunk` 缓存键含内容 MD5+nonce），回读 `/backup?part=rootfs` 比对 MD5；不会自动复位，刷后需冷插拔重启。
 
 ## 回滚
 

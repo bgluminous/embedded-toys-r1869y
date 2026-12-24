@@ -87,6 +87,11 @@ function btn(parent,text,fn,cls){
   b.onclick=fn
   return b
 }
+function cfgField(form,label,input){
+  add(form,'label',label)
+  form.append(input)
+  return input
+}
 function put(n,v){if(n.textContent!==v)n.textContent=v}
 const time=()=>new Date().toTimeString().slice(0,8)
 let notice
@@ -104,6 +109,75 @@ function download(name,body){
   a.download=name
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+// Login overlay + API authentication. Static assets and /api/health, /api/session,
+// /api/login, /api/logout are public; all other APIs require the session cookie.
+const loginEl=$('login'),loginForm=$('loginForm'),loginPwd=$('loginPwd'),loginBtn=$('loginBtn'),loginMsg=$('loginMsg')
+const rawFetch=window.fetch.bind(window)
+let loginShown=false
+function setLoginMsg(msg){loginMsg.textContent=msg||''}
+function showLogin(msg){
+  if(loginShown){if(msg)setLoginMsg(msg);return}
+  loginShown=true
+  for(let k in timers)clearTimeout(timers[k])
+  clearInterval(tick)
+  loginEl.hidden=false
+  setLoginMsg(msg||'')
+  setTimeout(()=>{loginPwd.focus();loginPwd.select()},30)
+}
+window.fetch=async function(input,init){
+  let resp=await rawFetch(input,init)
+  let url=typeof input==='string'?input:(input&&input.url)||''
+  if(resp.status===401&&!/\/api\/(login|password)(?:\?|$)/.test(url))showLogin('登录已过期，请重新登录')
+  return resp
+}
+loginForm.addEventListener('submit',async e=>{
+  e.preventDefault()
+  let pwd=loginPwd.value
+  if(!pwd)return setLoginMsg('请输入密码')
+  loginBtn.disabled=true
+  setLoginMsg('')
+  try{
+    let resp=await rawFetch('/api/login',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({password:pwd})})
+    let j
+    try{j=await resp.json()}catch{throw Error('设备返回异常响应')}
+    if(!resp.ok||!j.ok)throw Error(j.error||'登录失败')
+    loginPwd.value=''
+    location.reload()
+  }catch(err){
+    setLoginMsg(err&&err.message?err.message:'登录失败')
+    loginBtn.disabled=false
+    loginPwd.focus();loginPwd.select()
+  }
+})
+async function logout(){
+  try{await rawFetch('/api/logout',{method:'POST',cache:'no-store'})}catch(e){}
+  location.reload()
+}
+function changePassword(){
+  popup('修改密码','')
+  let form=add(content,'div',null,'cfgform')
+  let oldp=cfgField(form,'原密码',Object.assign(document.createElement('input'),{type:'password',maxLength:64,autocomplete:'current-password'}))
+  let newp=cfgField(form,'新密码',Object.assign(document.createElement('input'),{type:'password',maxLength:64,autocomplete:'new-password'}))
+  let newp2=cfgField(form,'确认新密码',Object.assign(document.createElement('input'),{type:'password',maxLength:64,autocomplete:'new-password'}))
+  add(content,'p','新密码长度 4..64 字节；修改后其他已登录页面需重新登录。','cfgmeta')
+  action('取消',closePanel)
+  action('保存新密码',async()=>{
+    if(busy)return
+    if(newp.value.length<4||newp.value.length>64)return toast('新密码长度需为 4..64 字节',true)
+    if(newp.value!==newp2.value)return toast('两次输入的新密码不一致',true)
+    busy=true
+    try{
+      let resp=await rawFetch('/api/password',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({old:oldp.value,new:newp.value})})
+      let j
+      try{j=await resp.json()}catch{throw Error('设备返回异常响应')}
+      if(!resp.ok||!j.ok)throw Error(j.error||'修改失败')
+      closePanel()
+      toast('密码已修改')
+    }catch(err){toast(err&&err.message?err.message:'修改失败',true)}
+    finally{busy=false}
+  },'primary')
+  setTimeout(()=>oldp.focus(),30)
 }
 
 const pluginColors={web:'#5be5b0',ssh:'#4ec9e0',wifi:'#b9e35b',adb:'#8b7cf6'}
@@ -499,6 +573,9 @@ $('help').onclick=()=>{
     '文件管理页可浏览设备本地 /mnt/userdata，支持上传、下载、新建文件夹、重命名、删除与编辑文本文件。单文件上传上限为 2 MiB，文本编辑上限为 64 KiB。第一条显示整分区的空间使用率，块数按每块 32 KiB 计算。第二条显示当前目录各项的大小占比。悬停可查看名称、大小和百分比，点击目录色带可进入目录。点击计算器可统计文件夹大小。',
     '/tmp/run/plugin-mgr.sock · plugin-mgr ctl list|status|start|stop|restart|reload|enable|disable|scan|install [FILE.xil]|uninstall|log'
   ])add(content,'p',msg)
+  add(content,'p','访问认证：Web 控制台与 API 需要管理密码登录（默认 r1869y，会话有效期 12 小时）；可在本窗口修改密码或退出登录。登录状态在 web 插件重载后保持。','cfgmeta')
+  action('退出登录',logout)
+  action('修改密码',changePassword,'primary')
 }
 const find=id=>plugins.find(p=>p.id===id)
 function treeRows(files){
@@ -1182,6 +1259,33 @@ async function poll(key){
   })()
   return pending[key]
 }
+function showReconnect(title,sub){
+  $('reconnectTitle').textContent=title||'Web 服务正在重启…'
+  $('reconnectSub').textContent=sub||'正在等待新版本就绪，完成后页面会自动刷新。'
+  $('reconnectRetry').hidden=true
+  $('reconnect').hidden=false
+}
+async function waitWebReconnect(){
+  let deadline=Date.now()+25000
+  while(Date.now()<deadline){
+    try{
+      let r=await rawFetch('/api/health',{cache:'no-store'})
+      if(r.ok){
+        let j=await r.json()
+        if(j&&j.ok){
+          await new Promise(x=>setTimeout(x,400))
+          location.reload()
+          return
+        }
+      }
+    }catch(e){}
+    await new Promise(x=>setTimeout(x,350))
+  }
+  $('reconnectTitle').textContent='Web 服务恢复超时'
+  $('reconnectSub').textContent='请点击下方按钮手动刷新页面，或检查设备连接。'
+  $('reconnectRetry').hidden=false
+}
+$('reconnectRetry').onclick=()=>location.reload()
 async function execute(cmd,p){
   if(busy)return
   closePanel()
@@ -1189,7 +1293,19 @@ async function execute(cmd,p){
   $('scan').disabled=cmd=='scan'
   $('upload').disabled=true
   clearTimeout(timers.list)
-  let id=p?p.id:'',self=id=='web'
+  let id=p?p.id:'',self=id=='web',selfReload=self&&(cmd=='reload'||cmd=='restart')
+  if(selfReload){
+    try{await pending.list}catch(e){}
+    showReconnect('Web 服务正在重启…','正在热更新 Web 插件，完成后页面会自动刷新。')
+    try{
+      await rawFetch('/api/action',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:cmd,id})})
+    }catch(e){}
+    busy=false
+    $('scan').disabled=false
+    $('upload').disabled=false
+    waitWebReconnect()
+    return
+  }
   try{
     await pending.list
     if(p&&(!online||find(id)!==p))return toast('请刷新插件状态后重试',true)
@@ -1324,5 +1440,15 @@ new IntersectionObserver(([entry])=>{
 }).observe($('tail'))
 window.onhashchange=route
 document.onvisibilitychange=resume
-route()
-resume()
+async function boot(){
+  try{
+    let resp=await rawFetch('/api/session',{cache:'no-store'})
+    let j=await resp.json()
+    if(resp.ok&&j&&j.ok&&j.authenticated){route();resume();return}
+  }catch(e){
+    // Device temporarily unreachable: let the normal offline UI retry.
+    route();resume();return
+  }
+  showLogin()
+}
+boot()
