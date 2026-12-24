@@ -263,6 +263,7 @@ function sample(s){
   historyData.push([time(),s.cpu_pct,pct])
   if(historyData.length>60)historyData.shift()
   details()
+  emitPluginEvent('system',s)
 }
 function pairs(dl,items){
   items.forEach(([key,value],i)=>{
@@ -426,6 +427,8 @@ function render(data){
   })
   tabs.forEach((b,i)=>put(b.firstElementChild,String(counts[i])))
   apply(false)
+  syncPluginExt(plugins)
+  emitPluginEvent('plugins',plugins)
   if(sys){drawMemory(sys.mem);details()}
   let id=channel.value
   if(!data.length||data.length!=channel.length||data.some((p,i)=>channel[i].value!==p.id)){
@@ -459,6 +462,7 @@ function connection(ok){
   online=ok
   put($('conn'),ok?'设备在线':'连接中断')
   $('conn').className=ok?'online':''
+  emitPluginEvent('connection',ok)
 }
 function popup(title,cls=''){
   clearSlice()
@@ -490,6 +494,7 @@ $('help').onclick=()=>{
     '更新后点击“重载”/“重载到最新版”读取磁盘最新 .xil/.cfg 并重启；5 秒试用或健康检查失败自动回滚。停止仅本次生效；禁用后重新启用会加载最新版。',
     '.xil 是 R1869Y 专用插件包（XIL1869Y + system=R1869Y；支持 raw DEFLATE 压缩，启用时内存解压），其他项目的 .xil 会被拒绝；最大 2 MiB。清单 cfg=1 表示需要 .cfg，缺失时启用自动生成默认配置；插件 ID 和包名统一使用小写。',
     '插件设置：插件包内带 ui.html 的插件由面板动态显示“插件设置”并加载插件自带的设置界面（界面与扫描等逻辑都在插件里，面板只做通用代理）；其他 cfg=1 插件显示文本配置编辑器。保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
+    '插件界面扩展：运行中的本地插件包可在根目录附带 panel.js，面板通过 /api/panel/<id>.js 加载并传入通用 API（api.mount 挂载到 header-left、header-right、plugins-bar、files-bar、page-top、page-bottom、footer 等位置或任意 CSS 选择器，api.style 注入样式，api.on 监听 plugins/view/connection/system 事件，api.openSettings 打开插件设置，并自动清理挂载节点与清理函数）。例如 WiFi 插件在连上 WiFi 后于右上角显示状态图标，悬浮卡片展示 SSID、IP、网关、信号、信道、实时速率与累计流量，点击可直接打开 WiFi 设置；后续插件需要显示信息均沿用同一机制，面板不加入插件专属逻辑。',
     '插件包解包/暂存仍在内存 /tmp/plugins/<id>（重启清空）；插件临时/缓存目录为 /mnt/userdata/cache/<id>（环境变量 TMPDIR / PLUGIN_CACHE / PLUGIN_TMPDIR），每个插件缓存配额 128 KiB，超限由 plugin-mgr 清理最旧文件；运行内存按插件自身设计使用。',
     '文件管理页可浏览设备本地 /mnt/userdata，支持上传、下载、新建文件夹、重命名、删除与编辑文本文件。单文件上传上限为 2 MiB，文本编辑上限为 64 KiB。第一条显示整分区的空间使用率，块数按每块 32 KiB 计算。第二条显示当前目录各项的大小占比。悬停可查看名称、大小和百分比，点击目录色带可进入目录。点击计算器可统计文件夹大小。',
     '/tmp/run/plugin-mgr.sock · plugin-mgr ctl list|status|start|stop|restart|reload|enable|disable|scan|install [FILE.xil]|uninstall|log'
@@ -634,6 +639,146 @@ async function saveConfig(id,editor,reload){
     poll('list')
   }catch(e){toast(e.name=='Error'?e.message:'保存配置失败',true)}
   finally{busy=false}
+}
+// Generic plugin UI extensions. A running local package may carry a root
+// panel.js: the panel fetches /api/panel/<id>.js and runs it with an API that
+// lets the plugin mount its own widgets into named slots or any CSS selector,
+// register styles/events/cleanup, and open its settings. No plugin-specific
+// behavior lives in the panel.
+const pluginSlots=new Map([...document.querySelectorAll('[data-slot]')].map(n=>[n.dataset.slot,n]))
+const pluginExt=new Map(),pluginEvents=new Map()
+let pluginExtSeq=0
+function emitPluginEvent(event,data){
+  let set=pluginEvents.get(event)
+  if(set)for(let fn of [...set]){try{fn(data)}catch(e){console.warn('plugin UI handler failed',e)}}
+}
+function clearPluginExt(r){
+  if(r.timer){clearTimeout(r.timer);r.timer=0}
+  for(let l of r.listeners.splice(0)){
+    let s=pluginEvents.get(l.event)
+    if(s){s.delete(l.fn);if(!s.size)pluginEvents.delete(l.event)}
+  }
+  for(let fn of r.cleanups.splice(0).reverse()){try{fn()}catch(e){}}
+  for(let n of r.nodes.splice(0).reverse()){try{n.remove()}catch(e){}}
+}
+function disposePluginExt(id){
+  let r=pluginExt.get(id)
+  if(!r)return
+  pluginExt.delete(id)
+  clearPluginExt(r)
+}
+function makePluginApi(id,r){
+  const target=t=>{
+    if(typeof t!='string')return t instanceof Element?t:null
+    let n=pluginSlots.get(t)
+    if(n)return n
+    try{return document.querySelector(t)}catch{return null}
+  }
+  const api={
+    id,
+    version:1,
+    slots:[...pluginSlots.keys()],
+    url(path){return '/api/plugin/'+encodeURIComponent(id)+'/'+String(path||'').replace(/^\/+/,'')},
+    mount(t,content,opts={}){
+      let parent=target(t)
+      if(!parent)return null
+      let node=typeof content=='string'?document.createElement('span'):content
+      if(!(node instanceof Node))return null
+      if(typeof content=='string')node.innerHTML=content
+      let mode=opts.mode||'append'
+      if(mode=='replace')parent.replaceChildren(node)
+      else if(mode=='prepend')parent.prepend(node)
+      else if(mode=='before')parent.before(node)
+      else if(mode=='after')parent.after(node)
+      else parent.append(node)
+      r.nodes.push(node)
+      return node
+    },
+    style(css){
+      let s=document.createElement('style')
+      s.textContent=css
+      s.dataset.plugin=id
+      document.head.append(s)
+      r.nodes.push(s)
+      return s
+    },
+    openSettings(pid=id){
+      let p=find(pid)
+      if(p&&canSettings(p))openSettings(pid)
+      else toast('插件没有可用的设置界面',true)
+    },
+    toast(msg,bad){toast(String(msg),!!bad)},
+    on(event,fn){
+      if(typeof fn!='function')return()=>{}
+      let s=pluginEvents.get(event)
+      if(!s)pluginEvents.set(event,s=new Set())
+      s.add(fn)
+      let l={event,fn}
+      r.listeners.push(l)
+      return()=>{s.delete(fn);let i=r.listeners.indexOf(l);if(i>=0)r.listeners.splice(i,1)}
+    },
+    onCleanup(fn){if(typeof fn=='function')r.cleanups.push(fn)}
+  }
+  return api
+}
+async function loadPluginExt(p,r){
+  let fail=e=>{
+    if(pluginExt.get(p.id)!==r)return
+    clearPluginExt(r)
+    r.status='error'
+    r.retryAt=Date.now()+8000
+    console.warn('plugin UI extension failed: '+p.id,e)
+  }
+  try{
+    let resp=await fetch('/api/panel/'+encodeURIComponent(p.id)+'.js',{cache:'no-store'})
+    if(!resp.ok)throw Error('HTTP '+resp.status)
+    let code=await resp.text()
+    if(pluginExt.get(p.id)!==r)return
+    let api=makePluginApi(p.id,r)
+    api.__done=ret=>{
+      let add=fn=>{
+        if(typeof fn!='function')return
+        if(pluginExt.get(p.id)===r)r.cleanups.push(fn)
+        else try{fn()}catch(e){}
+      }
+      if(typeof ret=='function')add(ret)
+      else if(ret&&typeof ret.then=='function')ret.then(add,err=>console.warn('plugin UI failed: '+p.id,err))
+      if(pluginExt.get(p.id)===r)r.status='ready'
+    }
+    api.__fail=fail
+    // Inline script injection avoids eval (which strict CSP may forbid).
+    let tag=document.createElement('script')
+    window.__r1869PanelApi=api
+    tag.textContent='(function(api){var __r;try{__r=(function(){'+code+'\n}).call(null,api)}catch(e){api.__fail(e);return}api.__done(__r)})(window.__r1869PanelApi)\n//# sourceURL=/api/panel/'+p.id+'.js'
+    document.head.append(tag)
+    tag.remove()
+    try{delete window.__r1869PanelApi}catch(e){}
+    if(pluginExt.get(p.id)===r&&r.status=='loading'){
+      r.timer=setTimeout(()=>{
+        if(pluginExt.get(p.id)!==r||r.status!='loading')return
+        fail(Error('script did not finish'))
+      },1500)
+    }
+  }catch(e){fail(e)}
+}
+function syncPluginExt(data){
+  let active=new Set()
+  for(let p of data){
+    let f=(p.files||[]).find(f=>f.path==='panel.js')
+    if(!f||p.source!='local'||p.state!='running')continue
+    active.add(p.id)
+    let sig=[p.pkg_size||0,p.version||'',f.size||0].join('|'),r=pluginExt.get(p.id)
+    if(r){
+      if(r.sig==sig&&r.status!='error')continue
+      if(r.status=='loading')continue
+      if(r.status=='error'&&Date.now()<r.retryAt)continue
+      disposePluginExt(p.id)
+    }
+    r={sig,status:'loading',nodes:[],cleanups:[],listeners:[],retryAt:0,timer:0}
+    pluginExt.set(p.id,r)
+    loadPluginExt(p,r)
+  }
+  for(let id of [...pluginExt.keys()])if(!active.has(id))disposePluginExt(id)
 }
 // File manager: browsable directory tree confined to /mnt/userdata/srv
 let filePath='plugins',fileParent=null,fileEntries=[],fileReq=0,usageReq=0
@@ -1156,6 +1301,7 @@ function route(){
   if(view=='manage'){last='';apply(false);follow()}
   else follow()
   if(view=='files'){if(sys)fileSpace(sys.storage.userdata);fsLoad(filePath)}
+  emitPluginEvent('view',view)
 }
 function resume(){
   clearInterval(tick)

@@ -18,17 +18,6 @@ button:disabled{pointer-events:none;opacity:.45}
 :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
 #meta{font-size:12px;color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}
-.status{display:flex;align-items:flex-start;gap:9px;margin:0 0 9px;padding:7px 10px;border:1px solid var(--line);border-radius:5px;background:#0d0f11}
-.status .sdot{width:8px;height:8px;border-radius:50%;background:#6b7680;margin-top:5px;flex:none;box-shadow:0 0 0 3px #6b768022}
-.status .stext{min-width:0;display:flex;flex-direction:column;gap:1px}
-.status strong{font-size:13px;font-weight:600;color:#e6ecef;overflow-wrap:anywhere}
-.status small{font-size:11.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
-.status.ok .sdot{background:var(--mint);box-shadow:0 0 0 3px #5be5b026}
-.status.ok strong{color:var(--mint)}
-.status.warn .sdot{background:#f0a85b;box-shadow:0 0 0 3px #f0a85b26}
-.status.warn strong{color:#f0c27b}
-.status.bad .sdot{background:#ff8f7a;box-shadow:0 0 0 3px #ff8f7a26}
-.status.bad strong{color:#ff9a8a}
 .form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:center}
 .form label{color:var(--muted);font-size:13px}
 .form .top{align-self:start;padding-top:9px}
@@ -75,10 +64,6 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
 </head>
 <body>
 <p id="meta">正在读取 wifi.cfg…</p>
-<div id="statusBox" class="status">
-  <span class="sdot"></span>
-  <div class="stext"><strong id="statusTitle">正在读取连接状态…</strong><small id="statusSub"></small></div>
-</div>
 <div class="form">
   <label for="ssid">SSID</label>
   <input id="ssid" type="text" maxlength="32" placeholder="1..32 字节" autocomplete="off" spellcheck="false">
@@ -115,8 +100,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
   var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg')
   var scanBtn=$('scanBtn'),scanTxt=$('scanTxt'),scanStat=$('scanStat'),scanList=$('scanList'),scanHint=$('scanHint')
   var saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')
-  var statusBox=$('statusBox'),statusTitle=$('statusTitle'),statusSub=$('statusSub')
-  var scanning=null,loaded=false,statusTimer=0,statusBusy=false
+  var scanning=null,loaded=false
   var keyNames={'NONE':'开放网络','WPA-PSK':'WPA/WPA2-PSK','SAE':'WPA3-SAE','WPA-PSK SAE':'WPA2/WPA3 混合'}
   function setMsg(text,cls){msg.textContent=text||'';msg.className='msg'+(cls?' '+cls:'')}
   function notify(data){
@@ -142,72 +126,6 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
       return j
     })
   }
-  function setStatus(cls,title,sub){
-    statusBox.className='status'+(cls?' '+cls:'')
-    if(statusTitle.textContent!==title)statusTitle.textContent=title
-    var s=sub||''
-    if(statusSub.textContent!==s)statusSub.textContent=s
-  }
-  function chanOf(freq){
-    if(freq>=2412&&freq<=2472)return Math.round((freq-2407)/5)
-    if(freq==2484)return 14
-    if(freq>=5000)return Math.round((freq-5000)/5)
-    return ''
-  }
-  function signalPct(dbm){return Math.max(0,Math.min(100,Math.round(2*(dbm+100))))}
-  function renderStatus(j){
-    var cfgSsid=j.config_ssid||'',cfgKm=j.config_key_mgmt||''
-    if(!j.configured){
-      setStatus('','未配置 WiFi','请在下方填写 SSID 和密码，点击“保存并重载”后连接')
-      return
-    }
-    if(!j.wpa_running||!j.iface_exists){
-      setStatus('warn','WiFi 服务未就绪',(j.iface||'wlan0-vxd')+' 或 wpa_supplicant 尚未运行')
-      return
-    }
-    var st=String(j.wpa_state||'').toUpperCase()
-    if(st=='COMPLETED'){
-      var ssidNow=j.ssid||cfgSsid||'(未知 SSID)'
-      if(j.ip){
-        var bits=['IP '+j.ip]
-        if(j.gateway)bits.push('网关 '+j.gateway)
-        if(typeof j.signal=='number')bits.push('信号 '+j.signal+' dBm ('+signalPct(j.signal)+'%)')
-        if(j.freq){var ch=chanOf(j.freq);bits.push((ch?'信道 '+ch+' · ':'')+j.freq+' MHz')}
-        if(j.bssid)bits.push('BSSID '+j.bssid)
-        setStatus('ok','已连接 · '+ssidNow,bits.join(' · '))
-      }else{
-        setStatus('warn','已关联，正在获取 IP… · '+ssidNow,'加密 '+(j.wpa_key_mgmt||cfgKm||'—')+' · 等待 DHCP 分配地址')
-      }
-      return
-    }
-    var labels={SCANNING:'正在扫描…',AUTHENTICATING:'正在认证…',ASSOCIATING:'正在关联…',ASSOCIATED:'已关联，正在握手…','4WAY_HANDSHAKE':'正在协商密钥…','GROUP_HANDSHAKE':'正在协商组密钥…',DISCONNECTED:'未连接（正在重试）',INACTIVE:'等待连接',UNINITIALIZED:'正在初始化',INTERFACE_DISABLED:'接口已禁用'}
-    var label=labels[st]||(st||'状态未知')
-    var sub='配置 SSID: '+(cfgSsid||'—')+' · 加密 '+(cfgKm||'—')
-    if(st=='DISCONNECTED')sub+=' · 正在重试，若持续失败请检查密码/信号（详见插件日志）'
-    setStatus(st=='DISCONNECTED'?'bad':'warn',(cfgSsid?cfgSsid+' · ':'')+label,sub)
-  }
-  async function loadStatus(){
-    if(statusBusy)return
-    statusBusy=true
-    try{
-      var j=await readJson(await fetch('/api/plugin/wifi/api/status',{cache:'no-store'}))
-      renderStatus(j)
-    }catch(e){
-      setStatus('bad','无法读取连接状态',e&&e.message?e.message:'请求失败')
-    }finally{statusBusy=false}
-  }
-  function statusLoop(){
-    clearTimeout(statusTimer)
-    statusTimer=setTimeout(async function(){
-      await loadStatus()
-      if(!document.hidden)statusLoop()
-    },2500)
-  }
-  document.addEventListener('visibilitychange',function(){
-    if(document.hidden){clearTimeout(statusTimer)}
-    else{loadStatus();statusLoop()}
-  })
-  window.addEventListener('pagehide',function(){clearTimeout(statusTimer)})
   async function loadConfig(){
     try{
       var resp=await fetch('/api/config?id=wifi',{cache:'no-store'})
@@ -256,7 +174,6 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
         await readJson(aresp)
         setMsg('已保存并重载 wifi，配置已生效','ok')
         notify({saved:true,message:'已保存并重载 wifi'})
-        setTimeout(loadStatus,1200)
       }else{
         setMsg('已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，点击“重载”或“保存并重载”后生效','ok')
         notify({saved:true,message:'已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，重载后生效'})
@@ -346,8 +263,6 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
   saveBtn.onclick=function(){save(false)}
   saveReloadBtn.onclick=function(){save(true)}
   loadConfig()
-  loadStatus()
-  statusLoop()
 })()
 </script>
 </body>

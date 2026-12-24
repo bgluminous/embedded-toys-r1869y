@@ -17,12 +17,12 @@ MOCK_JS = r"""
   var pluginFiles = {
     web: ["run.sh","webd"],
     ssh: ["dropbear","dropbear_ed25519_host_key","run.sh"],
-    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","run.sh","ui.html","wifi-manage","wpa_supplicant"],
+    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","panel.js","run.sh","ui.html","wifi-manage","wpa_supplicant"],
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginSizes = {web:47152, ssh:240653, wifi:482624, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"ui.html":18342,"wifi-manage":88808,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginSizes = {web:47152, ssh:240653, wifi:__WIFI_PKG_SIZE__, adb:52029, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":88808,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -45,7 +45,7 @@ MOCK_JS = r"""
   // The first scan simulates finding more plugins, up to the device limit.
   var extra = ["dns","ntp","ddns","frpc","mqtt","vpn","syslog","sftp","netmon","proxy","uart","http"]
   var configs = {
-    wifi: "# R1869Y wifi configuration (editable in the Web console)\n# ssid=MyWiFi\n# password=MyPassword\n# key_mgmt=WPA-PSK\n# hidden=0\n"
+    wifi: "# R1869Y wifi configuration (editable in the Web console)\nssid=Luminous Temporary\npassword=preview-password\nkey_mgmt=WPA-PSK\nhidden=0\n"
   }
   var wifiScanAt = 0, wifiScanResults = [
     {ssid:"Luminous Smart", bssid:"a4:a9:30:80:75:96", freq:2412, signal:-52, security:"psk", key_mgmt:"WPA-PSK"},
@@ -56,6 +56,7 @@ MOCK_JS = r"""
     {ssid:"Office-8021X", bssid:"9e:b2:e8:25:b8:d1", freq:2437, signal:-84, security:"enterprise", key_mgmt:""}
   ]
   var WIFI_UI_HTML = __WIFI_UI_HTML__
+  var WIFI_PANEL_JS = __WIFI_PANEL_JS__
   function parseMockCfg(txt) {
     var o = {};
     String(txt || "").split(/\r?\n/).forEach(function (line) {
@@ -70,7 +71,7 @@ MOCK_JS = r"""
     return o;
   }
   function rawReply(text, type) {
-    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(text); } });
+    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(text); }, json: function () { return Promise.resolve().then(function () { return JSON.parse(text); }); } });
   }
   var fsDirs = {"": true, cache: true, etc_rw: true, "etc_rw/psnv": true, plugins: true, srv: true, "srv/web": true, var: true}
   var fsMtime = 1766538000
@@ -79,7 +80,7 @@ MOCK_JS = r"""
     "plugins/adb.xil": {size: 52029, binary: true},
     "plugins/ssh.xil": {size: 240653, binary: true},
     "plugins/web.xil": {size: 47152, binary: true},
-    "plugins/wifi.xil": {size: 482624, binary: true},
+    "plugins/wifi.xil": {size: __WIFI_PKG_SIZE__, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
     "srv/web/index.html": {text: "<!doctype html>\n<!-- R1869Y 插件控制台页面（离线预览占位） -->\n"},
@@ -133,7 +134,8 @@ MOCK_JS = r"""
     Object.keys(fsFiles).forEach(function (f) { if (f === p || f.indexOf(p + "/") === 0) delete fsFiles[f] })
   }
   function fsErr(status, msg) {
-    return Promise.resolve({ok: false, status: status, text: function () { return Promise.resolve(JSON.stringify({ok: false, error: msg})) }})
+    var body = JSON.stringify({ok: false, error: msg})
+    return Promise.resolve({ok: false, status: status, text: function () { return Promise.resolve(body) }, json: function () { return Promise.resolve({ok: false, error: msg}) }})
   }
   var logs = {
     ssh: "[678] Jan 01 00:00:03 Not backgrounding\n[701] Jan 01 00:00:36 Child connection from 10.11.11.100:7702\n",
@@ -147,7 +149,7 @@ MOCK_JS = r"""
     return null;
   }
   function reply(obj) {
-    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(JSON.stringify(obj)); } });
+    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(JSON.stringify(obj)); }, json: function () { return Promise.resolve(obj); } });
   }
   function action(body) {
     var p = new URLSearchParams(body || "");
@@ -206,11 +208,13 @@ MOCK_JS = r"""
       ]
     });
     if (u.indexOf("/api/list") === 0) return reply({ ok: true, plugins: plugins });
+    if (u.indexOf("/api/panel/wifi.js") === 0) return rawReply(WIFI_PANEL_JS, "application/javascript");
     if (u.indexOf("/api/plugin/wifi/ui.html") === 0) return rawReply(WIFI_UI_HTML, "text/html");
     if (u.indexOf("/api/plugin/wifi/api/status") === 0) {
       var cw = parseMockCfg(configs.wifi), cs = cw.ssid || "";
-      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "" });
-      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: true, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: "192.168.123.103", netmask: "255.255.255.0", gateway: "192.168.123.1" });
+      var wt = Math.floor((Date.now() - start) / 1000), wrx = 1155931 + wt * 14221, wtx = 84210 + wt * 1837;
+      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "", rx_bytes: 0, tx_bytes: 0, rx_packets: 0, tx_packets: 0 });
+      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: true, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: "192.168.123.103", netmask: "255.255.255.0", gateway: "192.168.123.1", rx_bytes: wrx, tx_bytes: wtx, rx_packets: 5711 + wt * 20, tx_packets: 620 + wt * 6 });
     }
     if (u.indexOf("/api/plugin/wifi/api/scan") === 0) {
       var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
@@ -338,6 +342,10 @@ def main():
     js = open(os.path.join(WEB, "app.js"), encoding="utf-8").read()
     ui_path = os.path.join(ROOT, "plugins", "WIFI", "ui.html")
     ui = open(ui_path, encoding="utf-8").read()
+    panel_path = os.path.join(ROOT, "plugins", "WIFI", "panel.js")
+    panel = open(panel_path, encoding="utf-8").read()
+    pkg_path = os.path.join(ROOT, "plugins", "packages", "wifi.xil")
+    pkg_size = os.path.getsize(pkg_path) if os.path.isfile(pkg_path) else 0
     # Offline preview: the plugin UI iframe reuses the parent mock fetch().
     mock_head = '<head>\n<script>window.fetch=parent.fetch.bind(parent);</script>'
     if "<head>" not in ui:
@@ -345,7 +353,10 @@ def main():
     ui = ui.replace("<head>", mock_head, 1)
     mock = (MOCK_JS
             .replace("__WIFI_UI_HTML__", json.dumps(ui, ensure_ascii=False).replace("</", "<\\/"))
-            .replace("__WIFI_UI_SIZE__", str(os.path.getsize(ui_path))))
+            .replace("__WIFI_PANEL_JS__", json.dumps(panel, ensure_ascii=False).replace("</", "<\\/"))
+            .replace("__WIFI_UI_SIZE__", str(os.path.getsize(ui_path)))
+            .replace("__WIFI_PANEL_SIZE__", str(os.path.getsize(panel_path)))
+            .replace("__WIFI_PKG_SIZE__", str(pkg_size)))
     html = html.replace("<title>R1869Y 插件管理</title>", "<title>R1869Y 插件管理（离线预览）</title>")
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'">')
     if js.count('historyData=[]') != 1 or html.count('<script src="/app.js"></script>') != 1:

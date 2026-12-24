@@ -19,6 +19,7 @@
  *   POST /api/upload   (raw .xil plugin package body, <= 2 MiB; XIL1869Y only)
  *   GET/POST /api/config?id=<id> (read/save local plugin .cfg, <= 8 KiB)
  *        streams to /mnt/userdata/plugins/.incoming.tmp, then plugin-mgr INSTALL
+ *   GET  /api/panel/<id>.js   (staged plugin root panel.js UI extension)
  *   ANY  /api/plugin/<id>/... (proxy to plugin settings UI/API at /tmp/run/plugin-<id>.sock)
  *   GET  /api/files?path=<rel>   (list directory under /mnt/userdata)
  *   GET  /api/files/size?path=<rel> (recursive folder size)
@@ -1096,9 +1097,67 @@ static int handle_api_system(int cfd, int head_only)
     return http_json(cfd, 200, g_sys, head_only);
 }
 
+/* Generic UI extension script: root panel.js of a staged plugin package.
+ * The panel learns about it from the plugin file list and loads it without
+ * any plugin-specific knowledge. */
+#define PANEL_JS_MAX 65536
+static int handle_api_panel(int cfd, const char *path, int head_only)
+{
+    const char *f = path + strlen("/api/panel/");
+    size_t flen = strlen(f);
+    if (flen <= 3 || strcmp(f + flen - 3, ".js") != 0)
+        return http_text(cfd, 404, "Not Found\n", head_only);
+    size_t idlen = flen - 3;
+    char id[32];
+    if (idlen == 0 || idlen >= sizeof(id))
+        return http_text(cfd, 404, "Not Found\n", head_only);
+    memcpy(id, f, idlen);
+    id[idlen] = 0;
+    if (!valid_id(id))
+        return http_text(cfd, 404, "Not Found\n", head_only);
+    char full[128];
+    if (snprintf(full, sizeof(full), "/tmp/plugins/%s/panel.js", id) >= (int)sizeof(full))
+        return http_text(cfd, 404, "Not Found\n", head_only);
+    int fd = open(full, O_RDONLY);
+    if (fd < 0)
+        return http_text(cfd, 404, "Not Found\n", head_only);
+    struct stat st;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0 || st.st_size > PANEL_JS_MAX) {
+        close(fd);
+        return http_text(cfd, 404, "Not Found\n", head_only);
+    }
+    size_t len = (size_t)st.st_size;
+    char *buf = len ? malloc(len) : NULL;
+    if (len && !buf) {
+        close(fd);
+        return http_text(cfd, 500, "Out of memory\n", head_only);
+    }
+    size_t got = 0;
+    while (got < len) {
+        ssize_t r = read(fd, buf + got, len - got);
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (r == 0) break;
+        got += (size_t)r;
+    }
+    close(fd);
+    if (got != len) {
+        free(buf);
+        return http_text(cfd, 500, "Read error\n", head_only);
+    }
+    int rc = http_send(cfd, 200, "application/javascript; charset=utf-8", buf ? buf : "", len, head_only);
+    free(buf);
+    return rc;
+}
+
 static int handle_api_get(int cfd, const char *path, const char *query, int head_only)
 {
     char id[64];
+    if (!strncmp(path, "/api/panel/", 11)) {
+        return handle_api_panel(cfd, path, head_only);
+    }
     if (!strcmp(path, "/api/health")) {
         return http_json(cfd, 200, "{\"ok\":true,\"service\":\"webd\"}", head_only);
     }

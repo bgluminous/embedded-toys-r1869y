@@ -9,6 +9,9 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:#d5dadf;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 .wrap{width:min(1392px,95%);margin:auto}
+.slot{display:flex;align-items:center;gap:8px;min-width:0;flex:none}
+.slot:empty{display:none}
+.slot>*{min-width:0}
 .flex,button,a,label,.state,#stats span{display:flex;align-items:center;gap:8px}
 button,input,select,a{color:inherit;font:inherit;border:0;background:none;padding:0}
 button,select,a{cursor:pointer;text-decoration:none;justify-content:center;border-radius:4px;transition:background .15s,color .15s,transform .15s}
@@ -223,7 +226,7 @@ dialog.config{width:min(640px,94%)}
 .cfgform input[type=text],.cfgform input[type=password],.cfgform select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#101215;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}
 .cfgform input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
 dialog.config.pluginui-dialog{width:min(700px,96%)}
-.pluginui{display:block;width:100%;height:min(73vh,560px);min-height:360px;border:1px solid var(--line);border-radius:5px;background:#101214}
+.pluginui{display:block;width:100%;height:min(66vh,500px);min-height:360px;border:1px solid var(--line);border-radius:5px;background:#101214}
 dialog textarea{width:100%;min-height:220px;resize:vertical;background:#101214;border:1px solid var(--line);border-radius:4px;padding:10px;color:#e6ecef;font:12px/1.55 var(--mono);outline:none}
 #toast{position:fixed;bottom:30px;left:50%;translate:-50% 0;max-width:92%;background:#23282e;border:1px solid #42484e;border-radius:5px;box-shadow:0 6px 32px #0005;padding:11px 18px;overflow-wrap:anywhere}
 [hidden]{display:none!important}
@@ -371,17 +374,20 @@ dialog{padding:15px}
 <header>
   <div class="wrap flex">
     <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg>R1869Y</strong>
+    <div class="slot" data-slot="header-left"></div>
     <nav class="flex">
       <a href="#manage" data-i="plugins" aria-current="page">插件管理</a>
       <a href="#monitor" data-i="monitor">系统监控</a>
       <a href="#files" data-i="folder">文件管理</a>
     </nav>
     <span id="address"></span><span id="conn">连接中</span>
+    <div class="slot" data-slot="header-right"></div>
     <button id="refresh" data-i="refresh" aria-label="刷新数据"></button>
     <button id="help" data-i="help" aria-label="插件使用指南"></button>
   </div>
 </header>
 <main class="wrap">
+  <div class="slot" data-slot="page-top"></div>
   <p id="error" role="status" hidden></p>
   <section id="stats" class="box" aria-label="设备概览">
     <div><span data-i="clock">运行时间</span><strong id="uptime">--:--:--</strong><small id="chip">ZX297520V3</small></div>
@@ -395,6 +401,7 @@ dialog{padding:15px}
         <button aria-pressed="false">未运行<b>–</b></button>
         <button aria-pressed="false">已禁用<b>–</b></button>
       </div>
+      <div class="slot" data-slot="plugins-bar"></div>
       <label data-i="search"><input type="search" id="search" placeholder="搜索插件" aria-label="搜索插件"></label>
       <button id="upload" class="primary" data-i="upload" aria-label="上传 .xil"><span>上传<span> .xil</span></span></button>
       <input type="file" id="file" accept=".xil" hidden>
@@ -444,6 +451,7 @@ dialog{padding:15px}
       <div class="bar flex filebar">
         <div id="crumbs" class="flex" aria-label="当前路径"></div>
         <span id="fileinfo"></span>
+        <div class="slot" data-slot="files-bar"></div>
         <button id="fup" data-i="up" aria-label="上一级目录"></button>
         <button id="fmkdir" data-i="folderplus">新建文件夹</button>
         <button id="fupload" class="primary" data-i="upload">上传文件</button>
@@ -471,7 +479,8 @@ dialog{padding:15px}
       </div>
     </div>
   </section>
-  <footer class="flex"><span id="summary"></span><span id="updated"></span><button id="auto">暂停自动刷新</button></footer>
+  <div class="slot" data-slot="page-bottom"></div>
+  <footer class="flex"><div class="slot" data-slot="footer"></div><span id="summary"></span><span id="updated"></span><button id="auto">暂停自动刷新</button></footer>
 </main>
 <dialog id="modal" aria-labelledby="title">
   <h2 class="flex"><span id="title"></span><button data-i="close" id="close" aria-label="关闭"></button></h2>
@@ -489,12 +498,12 @@ dialog{padding:15px}
   var pluginFiles = {
     web: ["run.sh","webd"],
     ssh: ["dropbear","dropbear_ed25519_host_key","run.sh"],
-    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","run.sh","ui.html","wifi-manage","wpa_supplicant"],
+    wifi: ["LIB/libdl.so.0","LIB/libgcc_s.so.1","LIB/libnl-3.so.200","LIB/libnl-genl-3.so.200","LIB/libpthread.so.0","LIB/librt.so.0","panel.js","run.sh","ui.html","wifi-manage","wpa_supplicant"],
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginSizes = {web:47152, ssh:240653, wifi:482624, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"ui.html":18342,"wifi-manage":88808,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginSizes = {web:47152, ssh:240653, wifi:483991, adb:52029, demo:2048}
+  var pluginFileSize = {web:{webd:85652,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":9350,"ui.html":14062,"wifi-manage":88808,wpa_supplicant:528808,"run.sh":156,"default.cfg":124}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -517,7 +526,7 @@ dialog{padding:15px}
   // The first scan simulates finding more plugins, up to the device limit.
   var extra = ["dns","ntp","ddns","frpc","mqtt","vpn","syslog","sftp","netmon","proxy","uart","http"]
   var configs = {
-    wifi: "# R1869Y wifi configuration (editable in the Web console)\n# ssid=MyWiFi\n# password=MyPassword\n# key_mgmt=WPA-PSK\n# hidden=0\n"
+    wifi: "# R1869Y wifi configuration (editable in the Web console)\nssid=Luminous Temporary\npassword=preview-password\nkey_mgmt=WPA-PSK\nhidden=0\n"
   }
   var wifiScanAt = 0, wifiScanResults = [
     {ssid:"Luminous Smart", bssid:"a4:a9:30:80:75:96", freq:2412, signal:-52, security:"psk", key_mgmt:"WPA-PSK"},
@@ -527,7 +536,8 @@ dialog{padding:15px}
     {ssid:"CU_h6X7", bssid:"9e:b2:e8:25:b8:d0", freq:2462, signal:-81, security:"psk", key_mgmt:"WPA-PSK"},
     {ssid:"Office-8021X", bssid:"9e:b2:e8:25:b8:d1", freq:2437, signal:-84, security:"enterprise", key_mgmt:""}
   ]
-  var WIFI_UI_HTML = "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<script>window.fetch=parent.fetch.bind(parent);<\/script>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>WiFi 设置<\/title>\n<style>\n:root{color-scheme:dark;--bg:#101214;--line:#2b3034;--muted:#97a1a9;--mint:#5be5b0;--mono:Consolas,monospace}\n*{box-sizing:border-box}\nhtml,body{margin:0;background:var(--bg);color:#d5dadf;font:13px/1.5 \"Segoe UI\",\"Microsoft YaHei\",sans-serif;font-variant-numeric:tabular-nums}\nbody{padding:10px 14px 8px;overflow:auto}\nbutton,input,select{color:inherit;font:inherit;border:0;background:none;padding:0}\nbutton,select{cursor:pointer}\nbutton{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:4px;transition:background .15s,color .15s,transform .15s}\nbutton:hover{background:#ffffff09}\nbutton:active{transform:scale(.97)}\nbutton:disabled{pointer-events:none;opacity:.45}\n:focus-visible{outline:2px solid var(--mint);outline-offset:2px}\n.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}\n#meta{font-size:12px;color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}\n.status{display:flex;align-items:flex-start;gap:9px;margin:0 0 9px;padding:7px 10px;border:1px solid var(--line);border-radius:5px;background:#0d0f11}\n.status .sdot{width:8px;height:8px;border-radius:50%;background:#6b7680;margin-top:5px;flex:none;box-shadow:0 0 0 3px #6b768022}\n.status .stext{min-width:0;display:flex;flex-direction:column;gap:1px}\n.status strong{font-size:13px;font-weight:600;color:#e6ecef;overflow-wrap:anywhere}\n.status small{font-size:11.5px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}\n.status.ok .sdot{background:var(--mint);box-shadow:0 0 0 3px #5be5b026}\n.status.ok strong{color:var(--mint)}\n.status.warn .sdot{background:#f0a85b;box-shadow:0 0 0 3px #f0a85b26}\n.status.warn strong{color:#f0c27b}\n.status.bad .sdot{background:#ff8f7a;box-shadow:0 0 0 3px #ff8f7a26}\n.status.bad strong{color:#ff9a8a}\n.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:center}\n.form label{color:var(--muted);font-size:13px}\n.form .top{align-self:start;padding-top:9px}\ninput[type=text],input[type=password],select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#0d0f11;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}\ninput[type=text]:focus,input[type=password]:focus,select:focus{border-color:var(--mint)}\ninput[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}\n.fld{min-width:0}\n.scanbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n.scanbtn{height:34px;padding:0 12px;border:1px solid #363c41;background:#0d0f11;color:#e6ecef;font-size:13px;white-space:nowrap}\n.scanbtn:hover{border-color:var(--mint);color:var(--mint);background:#0d0f11}\n.scanbtn.busy .icon{animation:spin .9s linear infinite}\n.scanstat{font-size:12px;color:var(--muted)}\n.scanstat.ok{color:var(--mint)}\n.scanstat.bad{color:#ff9a8a}\n.scanlist{margin-top:7px;max-height:148px;overflow:auto;border:1px solid var(--line);border-radius:5px;background:#0d0f11;padding:4px}\n.scanrow{width:100%;height:35px;padding:0 8px;gap:9px;justify-content:flex-start;text-align:left;font-size:13px;color:#dfe6ea}\n.scanrow:hover,.scanrow:focus-visible{background:#1b2125;color:#fff}\n.scanrow.active{background:#163128;color:var(--mint)}\n.scanrow.unsupported,.scanrow.unsupported:hover{color:#7f8a91;background:none;cursor:not-allowed}\n.sig{display:flex;align-items:flex-end;gap:2px;width:18px;height:14px;flex:none}\n.sig i{display:block;width:3px;border-radius:1px;background:#3b444a}\n.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:7px}.sig i:nth-child(3){height:10px}.sig i:nth-child(4){height:14px}\n.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2),.sig.s3 i:nth-child(-n+3),.sig.s4 i{background:var(--mint)}\n.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2){background:#f0a85b}\n.scanname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.sectag{font-size:11px;line-height:18px;padding:0 6px;border-radius:3px;background:#1d2428;color:#9fb0b9;white-space:nowrap;flex:none}\n.sectag.psk{color:#7fd7e8;background:#182a30}\n.sectag.sae,.sectag.mixed{color:#c9b8ff;background:#282243}\n.sectag.open{color:var(--mint);background:#163128}\n.sectag.unsupported{color:#ff9a8a;background:#321e1c}\n.scandbm{font:11px var(--mono);color:var(--muted);white-space:nowrap;flex:none}\n.scanhint{margin:5px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}\n.msg{margin:7px 0 0;font-size:12px;min-height:17px;color:var(--muted)}\n.msg.bad{color:#ff9a8a}\n.msg.ok{color:var(--mint)}\n.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}\n.btn{height:33px;padding:0 12px;border:1px solid #363c41;background:#15181b;font-size:13px}\n.btn.primary{color:#0b2119;background:var(--mint);border:0;font-weight:600;padding-inline:15px}\n.btn.primary:hover{background:#7beec2}\n.btn:disabled{opacity:.4}\n@keyframes spin{to{transform:rotate(1turn)}}\n@media(max-width:520px){.scandbm{display:none}}\n<\/style>\n<\/head>\n<body>\n<p id=\"meta\">正在读取 wifi.cfg…<\/p>\n<div id=\"statusBox\" class=\"status\">\n  <span class=\"sdot\"><\/span>\n  <div class=\"stext\"><strong id=\"statusTitle\">正在读取连接状态…<\/strong><small id=\"statusSub\"><\/small><\/div>\n<\/div>\n<div class=\"form\">\n  <label for=\"ssid\">SSID<\/label>\n  <input id=\"ssid\" type=\"text\" maxlength=\"32\" placeholder=\"1..32 字节\" autocomplete=\"off\" spellcheck=\"false\">\n  <label class=\"top\">附近 WiFi<\/label>\n  <div class=\"fld\">\n    <div class=\"scanbar\">\n      <button id=\"scanBtn\" type=\"button\" class=\"scanbtn\"><svg class=\"icon\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M14 8.5a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM12.5 13l5 5\"/><\/svg><span id=\"scanTxt\">搜索附近 WiFi<\/span><\/button>\n      <span id=\"scanStat\" class=\"scanstat\"><\/span>\n    <\/div>\n    <div id=\"scanList\" class=\"scanlist\" hidden><\/div>\n    <p id=\"scanHint\" class=\"scanhint\" hidden><\/p>\n  <\/div>\n  <label for=\"pwd\">密码<\/label>\n  <input id=\"pwd\" type=\"password\" maxlength=\"64\" placeholder=\"8..63 字符或 64 位十六进制；开放网络留空\" autocomplete=\"off\">\n  <label for=\"km\">加密方式<\/label>\n  <select id=\"km\">\n    <option value=\"WPA-PSK\">WPA/WPA2-PSK<\/option>\n    <option value=\"SAE\">WPA3-SAE<\/option>\n    <option value=\"WPA-PSK SAE\">WPA2/WPA3 混合<\/option>\n    <option value=\"NONE\">开放网络 (NONE)<\/option>\n  <\/select>\n  <label for=\"hidden\">隐藏 SSID<\/label>\n  <input id=\"hidden\" type=\"checkbox\">\n<\/div>\n<p id=\"msg\" class=\"msg\"><\/p>\n<div class=\"actions\">\n  <button id=\"saveBtn\" type=\"button\" class=\"btn\">保存<\/button>\n  <button id=\"saveReloadBtn\" type=\"button\" class=\"btn primary\">保存并重载<\/button>\n<\/div>\n<script>\n(function(){\n  'use strict'\n  var $=function(id){return document.getElementById(id)}\n  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg')\n  var scanBtn=$('scanBtn'),scanTxt=$('scanTxt'),scanStat=$('scanStat'),scanList=$('scanList'),scanHint=$('scanHint')\n  var saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')\n  var statusBox=$('statusBox'),statusTitle=$('statusTitle'),statusSub=$('statusSub')\n  var scanning=null,loaded=false,statusTimer=0,statusBusy=false\n  var keyNames={'NONE':'开放网络','WPA-PSK':'WPA/WPA2-PSK','SAE':'WPA3-SAE','WPA-PSK SAE':'WPA2/WPA3 混合'}\n  function setMsg(text,cls){msg.textContent=text||'';msg.className='msg'+(cls?' '+cls:'')}\n  function notify(data){\n    try{if(window.parent&&window.parent!==window){var d={r1869y:'plugin-ui'};for(var k in data)d[k]=data[k];window.parent.postMessage(d,'*')}}catch(e){}\n  }\n  function parseCfg(txt){\n    var o={}\n    String(txt||'').split(/\\r?\\n/).forEach(function(line){\n      line=line.trim()\n      if(!line||line[0]=='#'||line[0]==';')return\n      var i=line.indexOf('=')\n      if(i<0)return\n      var k=line.slice(0,i).trim().toLowerCase(),v=line.slice(i+1).trim()\n      if(v.length>=2&&v[0]=='\"'&&v[v.length-1]=='\"')v=v.slice(1,-1)\n      o[k]=v\n    })\n    return o\n  }\n  function readJson(resp){\n    return resp.text().then(function(raw){\n      var j;try{j=JSON.parse(raw)}catch(e){throw Error('设备返回异常响应')}\n      if(!resp.ok||!j.ok)throw Error(j.error||'请求失败')\n      return j\n    })\n  }\n  function setStatus(cls,title,sub){\n    statusBox.className='status'+(cls?' '+cls:'')\n    if(statusTitle.textContent!==title)statusTitle.textContent=title\n    var s=sub||''\n    if(statusSub.textContent!==s)statusSub.textContent=s\n  }\n  function chanOf(freq){\n    if(freq>=2412&&freq<=2472)return Math.round((freq-2407)/5)\n    if(freq==2484)return 14\n    if(freq>=5000)return Math.round((freq-5000)/5)\n    return ''\n  }\n  function signalPct(dbm){return Math.max(0,Math.min(100,Math.round(2*(dbm+100))))}\n  function renderStatus(j){\n    var cfgSsid=j.config_ssid||'',cfgKm=j.config_key_mgmt||''\n    if(!j.configured){\n      setStatus('','未配置 WiFi','请在下方填写 SSID 和密码，点击“保存并重载”后连接')\n      return\n    }\n    if(!j.wpa_running||!j.iface_exists){\n      setStatus('warn','WiFi 服务未就绪',(j.iface||'wlan0-vxd')+' 或 wpa_supplicant 尚未运行')\n      return\n    }\n    var st=String(j.wpa_state||'').toUpperCase()\n    if(st=='COMPLETED'){\n      var ssidNow=j.ssid||cfgSsid||'(未知 SSID)'\n      if(j.ip){\n        var bits=['IP '+j.ip]\n        if(j.gateway)bits.push('网关 '+j.gateway)\n        if(typeof j.signal=='number')bits.push('信号 '+j.signal+' dBm ('+signalPct(j.signal)+'%)')\n        if(j.freq){var ch=chanOf(j.freq);bits.push((ch?'信道 '+ch+' · ':'')+j.freq+' MHz')}\n        if(j.bssid)bits.push('BSSID '+j.bssid)\n        setStatus('ok','已连接 · '+ssidNow,bits.join(' · '))\n      }else{\n        setStatus('warn','已关联，正在获取 IP… · '+ssidNow,'加密 '+(j.wpa_key_mgmt||cfgKm||'—')+' · 等待 DHCP 分配地址')\n      }\n      return\n    }\n    var labels={SCANNING:'正在扫描…',AUTHENTICATING:'正在认证…',ASSOCIATING:'正在关联…',ASSOCIATED:'已关联，正在握手…','4WAY_HANDSHAKE':'正在协商密钥…','GROUP_HANDSHAKE':'正在协商组密钥…',DISCONNECTED:'未连接（正在重试）',INACTIVE:'等待连接',UNINITIALIZED:'正在初始化',INTERFACE_DISABLED:'接口已禁用'}\n    var label=labels[st]||(st||'状态未知')\n    var sub='配置 SSID: '+(cfgSsid||'—')+' · 加密 '+(cfgKm||'—')\n    if(st=='DISCONNECTED')sub+=' · 正在重试，若持续失败请检查密码/信号（详见插件日志）'\n    setStatus(st=='DISCONNECTED'?'bad':'warn',(cfgSsid?cfgSsid+' · ':'')+label,sub)\n  }\n  async function loadStatus(){\n    if(statusBusy)return\n    statusBusy=true\n    try{\n      var j=await readJson(await fetch('/api/plugin/wifi/api/status',{cache:'no-store'}))\n      renderStatus(j)\n    }catch(e){\n      setStatus('bad','无法读取连接状态',e&&e.message?e.message:'请求失败')\n    }finally{statusBusy=false}\n  }\n  function statusLoop(){\n    clearTimeout(statusTimer)\n    statusTimer=setTimeout(async function(){\n      await loadStatus()\n      if(!document.hidden)statusLoop()\n    },2500)\n  }\n  document.addEventListener('visibilitychange',function(){\n    if(document.hidden){clearTimeout(statusTimer)}\n    else{loadStatus();statusLoop()}\n  })\n  window.addEventListener('pagehide',function(){clearTimeout(statusTimer)})\n  async function loadConfig(){\n    try{\n      var resp=await fetch('/api/config?id=wifi',{cache:'no-store'})\n      var j=await readJson(resp)\n      var c=parseCfg(j.content)\n      ssid.value=c.ssid||''\n      pwd.value=c.password||c.psk||''\n      var k=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\\s+/).sort().join(' ')\n      km.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(k)?k:(pwd.value?'WPA-PSK':'NONE')\n      hidden.checked=['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())\n      meta.textContent=(j.file||'wifi.cfg')+' · '+(j.size!=null?j.size:(j.content||'').length)+' 字节 · '+(j.path||'')\n      loaded=true\n    }catch(e){\n      meta.textContent='读取配置失败：'+(e&&e.message?e.message:e)\n      setMsg('无法读取 wifi.cfg，请确认面板与 plugin-mgr 正常','bad')\n    }\n  }\n  function validate(){\n    var s=ssid.value.trim()\n    if(!s)return '请填写 SSID'\n    if(new TextEncoder().encode(s).length>32)return 'SSID 不能超过 32 字节'\n    if(km.value!='NONE'){\n      var k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)\n      if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'\n    }\n    return ''\n  }\n  function buildCfg(){\n    var lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]\n    if(km.value!='NONE')lines.push('password='+pwd.value)\n    lines.push('key_mgmt='+km.value,'hidden='+(hidden.checked?'1':'0'))\n    return lines.join('\\n')+'\\n'\n  }\n  async function save(reload){\n    if(!loaded)return setMsg('配置尚未读取完成','bad')\n    var err=validate()\n    if(err){setMsg(err,'bad');notify({message:err,bad:true});return}\n    saveBtn.disabled=saveReloadBtn.disabled=true\n    setMsg(reload?'正在保存并重载…':'正在保存…','')\n    try{\n      var resp=await fetch('/api/config?id=wifi',{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:buildCfg()})\n      var j=await readJson(resp)\n      if(reload){\n        setMsg('已保存，正在重载 wifi…','')\n        var aresp=await fetch('/api/action',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'reload',id:'wifi'})})\n        await readJson(aresp)\n        setMsg('已保存并重载 wifi，配置已生效','ok')\n        notify({saved:true,message:'已保存并重载 wifi'})\n        setTimeout(loadStatus,1200)\n      }else{\n        setMsg('已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，点击“重载”或“保存并重载”后生效','ok')\n        notify({saved:true,message:'已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，重载后生效'})\n      }\n    }catch(e){\n      var m=e&&e.message?e.message:'保存失败'\n      setMsg(m,'bad');notify({message:m,bad:true})\n    }finally{\n      saveBtn.disabled=saveReloadBtn.disabled=false\n    }\n  }\n  function stopScan(){\n    if(scanning){scanning.dead=true;clearTimeout(scanning.timer);scanning=null}\n  }\n  function setScanning(on){\n    scanBtn.disabled=on;scanBtn.classList.toggle('busy',on)\n    scanTxt.textContent=on?'正在搜索…':'重新搜索'\n  }\n  function secInfo(n){\n    if(n.key_mgmt)return {label:keyNames[n.key_mgmt]||n.key_mgmt,cls:n.security||'psk',ok:true}\n    return {label:n.security=='enterprise'?'企业认证':n.security=='wep'?'WEP':n.security=='owe'?'OWE':'不支持',cls:'unsupported',ok:false}\n  }\n  function bars(dbm){return dbm>=-55?4:dbm>=-67?3:dbm>=-78?2:1}\n  function syncSel(){\n    var v=ssid.value.trim()\n    Array.prototype.forEach.call(scanList.children,function(r){r.classList.toggle('active',r.dataset.ssid===v)})\n  }\n  function pick(n,info){\n    if(!info.ok){notify({message:'该网络需要 '+info.label+'，当前仅支持 WPA/WPA2-PSK、WPA3-SAE 与开放网络',bad:true});return}\n    var same=ssid.value.trim()===n.ssid\n    if(!same){ssid.value=n.ssid;pwd.value=''}\n    km.value=n.key_mgmt;hidden.checked=false\n    if(km.value=='NONE')pwd.value=''\n    syncSel()\n    if(km.value!='NONE'&&!pwd.value&&(!navigator.userActivation||navigator.userActivation.isActive))pwd.focus()\n  }\n  function render(nets){\n    scanList.replaceChildren()\n    if(!nets.length){\n      scanStat.textContent='未发现网络';scanStat.className='scanstat bad'\n      scanHint.textContent='未搜索到 WiFi 网络。请靠近路由器后重试，或手动输入隐藏 SSID 并勾选“隐藏 SSID”。'\n      scanHint.hidden=false;scanList.hidden=true\n      return\n    }\n    scanStat.textContent='找到 '+nets.length+' 个网络';scanStat.className='scanstat ok'\n    nets.forEach(function(n){\n      var info=secInfo(n)\n      var row=document.createElement('button')\n      row.type='button';row.className='scanrow'+(info.ok?'':' unsupported');row.dataset.ssid=n.ssid\n      row.onclick=function(){pick(n,info)}\n      var sig=document.createElement('span');sig.className='sig s'+bars(n.signal)\n      for(var i=0;i<4;i++)sig.appendChild(document.createElement('i'))\n      row.appendChild(sig)\n      var nm=document.createElement('span');nm.className='scanname';nm.textContent=n.ssid;nm.title=n.ssid;row.appendChild(nm)\n      var tag=document.createElement('span');tag.className='sectag '+info.cls;tag.textContent=info.label;row.appendChild(tag)\n      var dbm=document.createElement('span');dbm.className='scandbm';dbm.textContent=n.signal+' dBm';dbm.title='信号 '+n.signal+' dBm · '+n.freq+' MHz';row.appendChild(dbm)\n      scanList.appendChild(row)\n    })\n    scanHint.textContent='点击网络自动填入 SSID 与加密方式；隐藏网络请手动输入 SSID 并勾选“隐藏 SSID”。'\n    scanHint.hidden=false;scanList.hidden=false;syncSel()\n  }\n  async function scan(){\n    stopScan()\n    var st={dead:false,timer:0};scanning=st\n    setScanning(true);scanStat.textContent='正在搜索附近 WiFi…';scanStat.className='scanstat'\n    scanList.replaceChildren();scanList.hidden=true;scanHint.hidden=true\n    function fail(e){if(st.dead)return;setScanning(false);scanStat.textContent=e&&e.message?e.message:'搜索失败';scanStat.className='scanstat bad'}\n    try{\n      await readJson(await fetch('/api/plugin/wifi/api/scan?action=start',{cache:'no-store'}))\n      if(st.dead)return\n      var deadline=Date.now()+12000\n      async function poll(){\n        if(st.dead)return\n        try{\n          var r=await readJson(await fetch('/api/plugin/wifi/api/scan?action=results',{cache:'no-store'}))\n          if(st.dead)return\n          var nets=(r.results||[]).slice().sort(function(a,b){return b.signal-a.signal})\n          if(!r.scanning||Date.now()>=deadline){setScanning(false);render(nets);return}\n          st.timer=setTimeout(poll,400)\n        }catch(e){fail(e)}\n      }\n      st.timer=setTimeout(poll,500)\n    }catch(e){fail(e)}\n  }\n  ssid.addEventListener('input',syncSel)\n  scanBtn.onclick=scan\n  saveBtn.onclick=function(){save(false)}\n  saveReloadBtn.onclick=function(){save(true)}\n  loadConfig()\n  loadStatus()\n  statusLoop()\n})()\n<\/script>\n<\/body>\n<\/html>\n"
+  var WIFI_UI_HTML = "<!doctype html>\n<html lang=\"zh-CN\">\n<head>\n<script>window.fetch=parent.fetch.bind(parent);<\/script>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>WiFi 设置<\/title>\n<style>\n:root{color-scheme:dark;--bg:#101214;--line:#2b3034;--muted:#97a1a9;--mint:#5be5b0;--mono:Consolas,monospace}\n*{box-sizing:border-box}\nhtml,body{margin:0;background:var(--bg);color:#d5dadf;font:13px/1.5 \"Segoe UI\",\"Microsoft YaHei\",sans-serif;font-variant-numeric:tabular-nums}\nbody{padding:10px 14px 8px;overflow:auto}\nbutton,input,select{color:inherit;font:inherit;border:0;background:none;padding:0}\nbutton,select{cursor:pointer}\nbutton{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:4px;transition:background .15s,color .15s,transform .15s}\nbutton:hover{background:#ffffff09}\nbutton:active{transform:scale(.97)}\nbutton:disabled{pointer-events:none;opacity:.45}\n:focus-visible{outline:2px solid var(--mint);outline-offset:2px}\n.icon{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}\n#meta{font-size:12px;color:var(--muted);margin:0 0 8px;overflow-wrap:anywhere}\n.form{display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 12px;align-items:center}\n.form label{color:var(--muted);font-size:13px}\n.form .top{align-self:start;padding-top:9px}\ninput[type=text],input[type=password],select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#0d0f11;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}\ninput[type=text]:focus,input[type=password]:focus,select:focus{border-color:var(--mint)}\ninput[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}\n.fld{min-width:0}\n.scanbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}\n.scanbtn{height:34px;padding:0 12px;border:1px solid #363c41;background:#0d0f11;color:#e6ecef;font-size:13px;white-space:nowrap}\n.scanbtn:hover{border-color:var(--mint);color:var(--mint);background:#0d0f11}\n.scanbtn.busy .icon{animation:spin .9s linear infinite}\n.scanstat{font-size:12px;color:var(--muted)}\n.scanstat.ok{color:var(--mint)}\n.scanstat.bad{color:#ff9a8a}\n.scanlist{margin-top:7px;max-height:148px;overflow:auto;border:1px solid var(--line);border-radius:5px;background:#0d0f11;padding:4px}\n.scanrow{width:100%;height:35px;padding:0 8px;gap:9px;justify-content:flex-start;text-align:left;font-size:13px;color:#dfe6ea}\n.scanrow:hover,.scanrow:focus-visible{background:#1b2125;color:#fff}\n.scanrow.active{background:#163128;color:var(--mint)}\n.scanrow.unsupported,.scanrow.unsupported:hover{color:#7f8a91;background:none;cursor:not-allowed}\n.sig{display:flex;align-items:flex-end;gap:2px;width:18px;height:14px;flex:none}\n.sig i{display:block;width:3px;border-radius:1px;background:#3b444a}\n.sig i:nth-child(1){height:4px}.sig i:nth-child(2){height:7px}.sig i:nth-child(3){height:10px}.sig i:nth-child(4){height:14px}\n.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2),.sig.s3 i:nth-child(-n+3),.sig.s4 i{background:var(--mint)}\n.sig.s1 i:nth-child(1),.sig.s2 i:nth-child(-n+2){background:#f0a85b}\n.scanname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.sectag{font-size:11px;line-height:18px;padding:0 6px;border-radius:3px;background:#1d2428;color:#9fb0b9;white-space:nowrap;flex:none}\n.sectag.psk{color:#7fd7e8;background:#182a30}\n.sectag.sae,.sectag.mixed{color:#c9b8ff;background:#282243}\n.sectag.open{color:var(--mint);background:#163128}\n.sectag.unsupported{color:#ff9a8a;background:#321e1c}\n.scandbm{font:11px var(--mono);color:var(--muted);white-space:nowrap;flex:none}\n.scanhint{margin:5px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}\n.msg{margin:7px 0 0;font-size:12px;min-height:17px;color:var(--muted)}\n.msg.bad{color:#ff9a8a}\n.msg.ok{color:var(--mint)}\n.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:5px}\n.btn{height:33px;padding:0 12px;border:1px solid #363c41;background:#15181b;font-size:13px}\n.btn.primary{color:#0b2119;background:var(--mint);border:0;font-weight:600;padding-inline:15px}\n.btn.primary:hover{background:#7beec2}\n.btn:disabled{opacity:.4}\n@keyframes spin{to{transform:rotate(1turn)}}\n@media(max-width:520px){.scandbm{display:none}}\n<\/style>\n<\/head>\n<body>\n<p id=\"meta\">正在读取 wifi.cfg…<\/p>\n<div class=\"form\">\n  <label for=\"ssid\">SSID<\/label>\n  <input id=\"ssid\" type=\"text\" maxlength=\"32\" placeholder=\"1..32 字节\" autocomplete=\"off\" spellcheck=\"false\">\n  <label class=\"top\">附近 WiFi<\/label>\n  <div class=\"fld\">\n    <div class=\"scanbar\">\n      <button id=\"scanBtn\" type=\"button\" class=\"scanbtn\"><svg class=\"icon\" viewBox=\"0 0 20 20\" aria-hidden=\"true\"><path d=\"M14 8.5a6 6 0 1 1-12 0 6 6 0 1 1 12 0ZM12.5 13l5 5\"/><\/svg><span id=\"scanTxt\">搜索附近 WiFi<\/span><\/button>\n      <span id=\"scanStat\" class=\"scanstat\"><\/span>\n    <\/div>\n    <div id=\"scanList\" class=\"scanlist\" hidden><\/div>\n    <p id=\"scanHint\" class=\"scanhint\" hidden><\/p>\n  <\/div>\n  <label for=\"pwd\">密码<\/label>\n  <input id=\"pwd\" type=\"password\" maxlength=\"64\" placeholder=\"8..63 字符或 64 位十六进制；开放网络留空\" autocomplete=\"off\">\n  <label for=\"km\">加密方式<\/label>\n  <select id=\"km\">\n    <option value=\"WPA-PSK\">WPA/WPA2-PSK<\/option>\n    <option value=\"SAE\">WPA3-SAE<\/option>\n    <option value=\"WPA-PSK SAE\">WPA2/WPA3 混合<\/option>\n    <option value=\"NONE\">开放网络 (NONE)<\/option>\n  <\/select>\n  <label for=\"hidden\">隐藏 SSID<\/label>\n  <input id=\"hidden\" type=\"checkbox\">\n<\/div>\n<p id=\"msg\" class=\"msg\"><\/p>\n<div class=\"actions\">\n  <button id=\"saveBtn\" type=\"button\" class=\"btn\">保存<\/button>\n  <button id=\"saveReloadBtn\" type=\"button\" class=\"btn primary\">保存并重载<\/button>\n<\/div>\n<script>\n(function(){\n  'use strict'\n  var $=function(id){return document.getElementById(id)}\n  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg')\n  var scanBtn=$('scanBtn'),scanTxt=$('scanTxt'),scanStat=$('scanStat'),scanList=$('scanList'),scanHint=$('scanHint')\n  var saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')\n  var scanning=null,loaded=false\n  var keyNames={'NONE':'开放网络','WPA-PSK':'WPA/WPA2-PSK','SAE':'WPA3-SAE','WPA-PSK SAE':'WPA2/WPA3 混合'}\n  function setMsg(text,cls){msg.textContent=text||'';msg.className='msg'+(cls?' '+cls:'')}\n  function notify(data){\n    try{if(window.parent&&window.parent!==window){var d={r1869y:'plugin-ui'};for(var k in data)d[k]=data[k];window.parent.postMessage(d,'*')}}catch(e){}\n  }\n  function parseCfg(txt){\n    var o={}\n    String(txt||'').split(/\\r?\\n/).forEach(function(line){\n      line=line.trim()\n      if(!line||line[0]=='#'||line[0]==';')return\n      var i=line.indexOf('=')\n      if(i<0)return\n      var k=line.slice(0,i).trim().toLowerCase(),v=line.slice(i+1).trim()\n      if(v.length>=2&&v[0]=='\"'&&v[v.length-1]=='\"')v=v.slice(1,-1)\n      o[k]=v\n    })\n    return o\n  }\n  function readJson(resp){\n    return resp.text().then(function(raw){\n      var j;try{j=JSON.parse(raw)}catch(e){throw Error('设备返回异常响应')}\n      if(!resp.ok||!j.ok)throw Error(j.error||'请求失败')\n      return j\n    })\n  }\n  async function loadConfig(){\n    try{\n      var resp=await fetch('/api/config?id=wifi',{cache:'no-store'})\n      var j=await readJson(resp)\n      var c=parseCfg(j.content)\n      ssid.value=c.ssid||''\n      pwd.value=c.password||c.psk||''\n      var k=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\\s+/).sort().join(' ')\n      km.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(k)?k:(pwd.value?'WPA-PSK':'NONE')\n      hidden.checked=['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())\n      meta.textContent=(j.file||'wifi.cfg')+' · '+(j.size!=null?j.size:(j.content||'').length)+' 字节 · '+(j.path||'')\n      loaded=true\n    }catch(e){\n      meta.textContent='读取配置失败：'+(e&&e.message?e.message:e)\n      setMsg('无法读取 wifi.cfg，请确认面板与 plugin-mgr 正常','bad')\n    }\n  }\n  function validate(){\n    var s=ssid.value.trim()\n    if(!s)return '请填写 SSID'\n    if(new TextEncoder().encode(s).length>32)return 'SSID 不能超过 32 字节'\n    if(km.value!='NONE'){\n      var k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)\n      if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'\n    }\n    return ''\n  }\n  function buildCfg(){\n    var lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]\n    if(km.value!='NONE')lines.push('password='+pwd.value)\n    lines.push('key_mgmt='+km.value,'hidden='+(hidden.checked?'1':'0'))\n    return lines.join('\\n')+'\\n'\n  }\n  async function save(reload){\n    if(!loaded)return setMsg('配置尚未读取完成','bad')\n    var err=validate()\n    if(err){setMsg(err,'bad');notify({message:err,bad:true});return}\n    saveBtn.disabled=saveReloadBtn.disabled=true\n    setMsg(reload?'正在保存并重载…':'正在保存…','')\n    try{\n      var resp=await fetch('/api/config?id=wifi',{method:'POST',cache:'no-store',headers:{'Content-Type':'text/plain;charset=utf-8'},body:buildCfg()})\n      var j=await readJson(resp)\n      if(reload){\n        setMsg('已保存，正在重载 wifi…','')\n        var aresp=await fetch('/api/action',{method:'POST',cache:'no-store',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({action:'reload',id:'wifi'})})\n        await readJson(aresp)\n        setMsg('已保存并重载 wifi，配置已生效','ok')\n        notify({saved:true,message:'已保存并重载 wifi'})\n      }else{\n        setMsg('已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，点击“重载”或“保存并重载”后生效','ok')\n        notify({saved:true,message:'已保存 '+(j.file||'wifi.cfg')+'；运行版本未变，重载后生效'})\n      }\n    }catch(e){\n      var m=e&&e.message?e.message:'保存失败'\n      setMsg(m,'bad');notify({message:m,bad:true})\n    }finally{\n      saveBtn.disabled=saveReloadBtn.disabled=false\n    }\n  }\n  function stopScan(){\n    if(scanning){scanning.dead=true;clearTimeout(scanning.timer);scanning=null}\n  }\n  function setScanning(on){\n    scanBtn.disabled=on;scanBtn.classList.toggle('busy',on)\n    scanTxt.textContent=on?'正在搜索…':'重新搜索'\n  }\n  function secInfo(n){\n    if(n.key_mgmt)return {label:keyNames[n.key_mgmt]||n.key_mgmt,cls:n.security||'psk',ok:true}\n    return {label:n.security=='enterprise'?'企业认证':n.security=='wep'?'WEP':n.security=='owe'?'OWE':'不支持',cls:'unsupported',ok:false}\n  }\n  function bars(dbm){return dbm>=-55?4:dbm>=-67?3:dbm>=-78?2:1}\n  function syncSel(){\n    var v=ssid.value.trim()\n    Array.prototype.forEach.call(scanList.children,function(r){r.classList.toggle('active',r.dataset.ssid===v)})\n  }\n  function pick(n,info){\n    if(!info.ok){notify({message:'该网络需要 '+info.label+'，当前仅支持 WPA/WPA2-PSK、WPA3-SAE 与开放网络',bad:true});return}\n    var same=ssid.value.trim()===n.ssid\n    if(!same){ssid.value=n.ssid;pwd.value=''}\n    km.value=n.key_mgmt;hidden.checked=false\n    if(km.value=='NONE')pwd.value=''\n    syncSel()\n    if(km.value!='NONE'&&!pwd.value&&(!navigator.userActivation||navigator.userActivation.isActive))pwd.focus()\n  }\n  function render(nets){\n    scanList.replaceChildren()\n    if(!nets.length){\n      scanStat.textContent='未发现网络';scanStat.className='scanstat bad'\n      scanHint.textContent='未搜索到 WiFi 网络。请靠近路由器后重试，或手动输入隐藏 SSID 并勾选“隐藏 SSID”。'\n      scanHint.hidden=false;scanList.hidden=true\n      return\n    }\n    scanStat.textContent='找到 '+nets.length+' 个网络';scanStat.className='scanstat ok'\n    nets.forEach(function(n){\n      var info=secInfo(n)\n      var row=document.createElement('button')\n      row.type='button';row.className='scanrow'+(info.ok?'':' unsupported');row.dataset.ssid=n.ssid\n      row.onclick=function(){pick(n,info)}\n      var sig=document.createElement('span');sig.className='sig s'+bars(n.signal)\n      for(var i=0;i<4;i++)sig.appendChild(document.createElement('i'))\n      row.appendChild(sig)\n      var nm=document.createElement('span');nm.className='scanname';nm.textContent=n.ssid;nm.title=n.ssid;row.appendChild(nm)\n      var tag=document.createElement('span');tag.className='sectag '+info.cls;tag.textContent=info.label;row.appendChild(tag)\n      var dbm=document.createElement('span');dbm.className='scandbm';dbm.textContent=n.signal+' dBm';dbm.title='信号 '+n.signal+' dBm · '+n.freq+' MHz';row.appendChild(dbm)\n      scanList.appendChild(row)\n    })\n    scanHint.textContent='点击网络自动填入 SSID 与加密方式；隐藏网络请手动输入 SSID 并勾选“隐藏 SSID”。'\n    scanHint.hidden=false;scanList.hidden=false;syncSel()\n  }\n  async function scan(){\n    stopScan()\n    var st={dead:false,timer:0};scanning=st\n    setScanning(true);scanStat.textContent='正在搜索附近 WiFi…';scanStat.className='scanstat'\n    scanList.replaceChildren();scanList.hidden=true;scanHint.hidden=true\n    function fail(e){if(st.dead)return;setScanning(false);scanStat.textContent=e&&e.message?e.message:'搜索失败';scanStat.className='scanstat bad'}\n    try{\n      await readJson(await fetch('/api/plugin/wifi/api/scan?action=start',{cache:'no-store'}))\n      if(st.dead)return\n      var deadline=Date.now()+12000\n      async function poll(){\n        if(st.dead)return\n        try{\n          var r=await readJson(await fetch('/api/plugin/wifi/api/scan?action=results',{cache:'no-store'}))\n          if(st.dead)return\n          var nets=(r.results||[]).slice().sort(function(a,b){return b.signal-a.signal})\n          if(!r.scanning||Date.now()>=deadline){setScanning(false);render(nets);return}\n          st.timer=setTimeout(poll,400)\n        }catch(e){fail(e)}\n      }\n      st.timer=setTimeout(poll,500)\n    }catch(e){fail(e)}\n  }\n  ssid.addEventListener('input',syncSel)\n  scanBtn.onclick=scan\n  saveBtn.onclick=function(){save(false)}\n  saveReloadBtn.onclick=function(){save(true)}\n  loadConfig()\n})()\n<\/script>\n<\/body>\n<\/html>\n"
+  var WIFI_PANEL_JS = "(function(api){\n  'use strict'\n  var doc=document, timer=0, busy=false, alive=true\n  api.style(\n    '.wifi-top{display:flex;align-items:center;justify-content:center;width:32px;height:32px;padding:0;border:0;border-radius:4px;background:none;color:#5be5b0;cursor:pointer;flex:none}'+\n    '.wifi-top:hover{background:#ffffff0d;color:#8af1ca}'+\n    '.wifi-top:focus-visible{outline:2px solid #5be5b0;outline-offset:2px}'+\n    '.wifi-top:active{transform:scale(.95)}'+\n    '.wifi-top svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}'+\n    '.wifi-pop{position:fixed;z-index:80;width:250px;max-width:calc(100vw - 16px);padding:10px 12px;border:1px solid #46545a;border-radius:6px;background:#15181b;box-shadow:0 10px 32px #000b;color:#dfe6ea;font:12px/1.45 \"Segoe UI\",\"Microsoft YaHei\",sans-serif;pointer-events:auto;user-select:text}'+\n    '.wifi-pop h4{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:13px;font-weight:600;color:#f0f4f5;white-space:nowrap}'+\n    '.wifi-pop .wifi-dot{width:7px;height:7px;border-radius:50%;background:#5be5b0;box-shadow:0 0 0 3px #5be5b026;flex:none}'+\n    '.wifi-pop .wifi-pop-ssid{min-width:0;overflow:hidden;text-overflow:ellipsis;color:#5be5b0}'+\n    '.wifi-pop dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:0}'+\n    '.wifi-pop dt{color:#97a1a9;white-space:nowrap}'+\n    '.wifi-pop dd{margin:0;text-align:right;color:#dfe6ea;font-family:Consolas,monospace;overflow-wrap:anywhere}'+\n    '.wifi-pop .wifi-pop-bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px;margin-right:4px;vertical-align:-2px}'+\n    '.wifi-pop .wifi-pop-bars i{display:block;width:3px;border-radius:1px;background:#3b444a}'+\n    '.wifi-pop .wifi-pop-bars i:nth-child(1){height:4px}'+\n    '.wifi-pop .wifi-pop-bars i:nth-child(2){height:6px}'+\n    '.wifi-pop .wifi-pop-bars i:nth-child(3){height:9px}'+\n    '.wifi-pop .wifi-pop-bars i:nth-child(4){height:12px}'+\n    '.wifi-pop .wifi-pop-bars.s4 i:nth-child(-n+4),.wifi-pop .wifi-pop-bars.s3 i:nth-child(-n+3),.wifi-pop .wifi-pop-bars.s2 i:nth-child(-n+2),.wifi-pop .wifi-pop-bars.s1 i:nth-child(1){background:#5be5b0}'+\n    '.wifi-pop .wifi-pop-bars.s2 i:nth-child(-n+2),.wifi-pop .wifi-pop-bars.s1 i:nth-child(1){background:#f0a85b}'+\n    '.wifi-pop .wp-rate,.wifi-pop .wp-total{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}'+\n    '.wifi-pop .wp-down{color:#5be5b0}'+\n    '.wifi-pop .wp-up{color:#7fb7ff}'+\n    '.wifi-pop .wifi-hint{margin:8px 0 0;padding-top:6px;border-top:1px solid #262b2f;color:#7f8a91;font-size:11px}'\n  )\n  var btn=doc.createElement('button')\n  btn.type='button'\n  btn.className='wifi-top'\n  btn.hidden=true\n  btn.setAttribute('aria-label','WiFi 连接信息')\n  btn.setAttribute('aria-describedby','wifi-pop')\n  btn.innerHTML='<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M2.5 8.5a15 15 0 0 1 19 0M5.5 12.5a10 10 0 0 1 13 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.1\"/><\/svg>'\n  var pop=doc.createElement('div')\n  pop.className='wifi-pop'\n  pop.id='wifi-pop'\n  pop.setAttribute('role','tooltip')\n  pop.hidden=true\n  pop.innerHTML='<h4><span class=\"wifi-dot\"><\/span><span>WiFi 已连接<\/span><span class=\"wifi-pop-ssid\"><\/span><\/h4>'+\n    '<dl><dt>IP 地址<\/dt><dd class=\"wp-ip\">—<\/dd>'+\n    '<dt>网关<\/dt><dd class=\"wp-gw\">—<\/dd>'+\n    '<dt>信号<\/dt><dd><span class=\"wifi-pop-bars\" aria-hidden=\"true\"><i><\/i><i><\/i><i><\/i><i><\/i><\/span><span class=\"wp-sig\">—<\/span><\/dd>'+\n    '<dt>信道<\/dt><dd class=\"wp-chan\">—<\/dd>'+\n    '<dt>BSSID<\/dt><dd class=\"wp-bssid\">—<\/dd>'+\n    '<dt>实时速率<\/dt><dd class=\"wp-rate\"><span class=\"wp-down\">↓ 0 B/s<\/span><span class=\"wp-up\">↑ 0 B/s<\/span><\/dd>'+\n    '<dt>累计流量<\/dt><dd class=\"wp-total\"><span class=\"wp-down\">↓ 0 B<\/span><span class=\"wp-up\">↑ 0 B<\/span><\/dd><\/dl>'+\n    '<p class=\"wifi-hint\">点击图标打开 WiFi 设置<\/p>'\n  var ssidPop=pop.querySelector('.wifi-pop-ssid'), ipPop=pop.querySelector('.wp-ip'), gwPop=pop.querySelector('.wp-gw')\n  var sigPop=pop.querySelector('.wp-sig'), barsPop=pop.querySelector('.wifi-pop-bars'), chanPop=pop.querySelector('.wp-chan'), bssidPop=pop.querySelector('.wp-bssid')\n  var downRateEl=pop.querySelector('.wp-rate .wp-down'), upRateEl=pop.querySelector('.wp-rate .wp-up')\n  var downTotalEl=pop.querySelector('.wp-total .wp-down'), upTotalEl=pop.querySelector('.wp-total .wp-up')\n  var lastTraffic=null, rateDown=0, rateUp=0\n  function put(n,v){if(n.textContent!==v)n.textContent=v}\n  function fmtBytes(n){\n    n=Math.max(0,Number(n)||0)\n    if(n>=1073741824)return (n/1073741824).toFixed(2)+' GiB'\n    if(n>=1048576)return (n/1048576).toFixed(2)+' MiB'\n    if(n>=1024)return (n/1024).toFixed(1)+' KiB'\n    return Math.round(n)+' B'\n  }\n  function fmtRate(n){\n    n=Math.max(0,Number(n)||0)\n    if(n>=1048576)return (n/1048576).toFixed(2)+' MB/s'\n    if(n>=1024)return (n/1024).toFixed(1)+' KB/s'\n    return Math.round(n)+' B/s'\n  }\n  function resetTraffic(){lastTraffic=null;rateDown=rateUp=0}\n  function updateTraffic(j,now){\n    var rx=Number(j.rx_bytes),tx=Number(j.tx_bytes)\n    if(!isFinite(rx)||rx<0)rx=0\n    if(!isFinite(tx)||tx<0)tx=0\n    if(lastTraffic&&rx>=lastTraffic.rx&&tx>=lastTraffic.tx){\n      var dt=(now-lastTraffic.t)/1000\n      if(dt>0.2&&dt<=10){\n        rateDown=(rx-lastTraffic.rx)/dt\n        rateUp=(tx-lastTraffic.tx)/dt\n      }else if(dt>0.2){rateDown=rateUp=0}\n    }else{rateDown=rateUp=0}\n    lastTraffic={rx:rx,tx:tx,t:now}\n    put(downRateEl,'↓ '+fmtRate(rateDown))\n    put(upRateEl,'↑ '+fmtRate(rateUp))\n    put(downTotalEl,'↓ '+fmtBytes(rx))\n    put(upTotalEl,'↑ '+fmtBytes(tx))\n  }\n  function pct(dbm){return Math.max(0,Math.min(100,Math.round(2*(dbm+100))))}\n  function level(p){return p>=75?'s4':p>=50?'s3':p>=25?'s2':'s1'}\n  function chanOf(freq){\n    if(freq>=2412&&freq<=2472)return Math.round((freq-2407)/5)\n    if(freq==2484)return 14\n    if(freq>=5000)return Math.round((freq-5000)/5)\n    return ''\n  }\n  function place(){\n    if(pop.hidden)return\n    var r=btn.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight\n    var left=Math.min(innerWidth-w-8,Math.max(8,r.right-w))\n    var top=r.bottom+8\n    if(top+h>innerHeight-8)top=Math.max(8,r.top-h-8)\n    pop.style.left=Math.round(left)+'px'\n    pop.style.top=Math.round(top)+'px'\n  }\n  var hideTimer=0,btnHover=false,popHover=false,btnFocus=false\n  function clearHide(){if(hideTimer){clearTimeout(hideTimer);hideTimer=0}}\n  function show(){\n    if(btn.hidden||!alive)return\n    clearHide()\n    pop.hidden=false\n    place()\n  }\n  function hide(){clearHide();pop.hidden=true}\n  function hideLater(){\n    clearHide()\n    hideTimer=setTimeout(function(){\n      hideTimer=0\n      if(!btnHover&&!popHover&&!btnFocus)pop.hidden=true\n    },160)\n  }\n  function dismiss(){btnHover=popHover=btnFocus=false;hide()}\n  btn.onclick=function(){dismiss();api.openSettings(api.id)}\n  btn.addEventListener('mouseenter',function(){btnHover=true;show()})\n  btn.addEventListener('mouseleave',function(){btnHover=false;hideLater()})\n  btn.addEventListener('focus',function(){btnFocus=true;show()})\n  btn.addEventListener('blur',function(){btnFocus=false;hideLater()})\n  pop.addEventListener('mouseenter',function(){popHover=true;clearHide()})\n  pop.addEventListener('mouseleave',function(){popHover=false;hideLater()})\n  window.addEventListener('resize',dismiss)\n  window.addEventListener('scroll',dismiss,true)\n  api.mount('header-right',btn)\n  api.mount('body',pop)\n  function render(j){\n    var connected=!!(j&&j.configured&&j.iface_exists&&j.wpa_running&&String(j.wpa_state||'').toUpperCase()=='COMPLETED')\n    if(!connected){resetTraffic();dismiss();btn.hidden=true;return}\n    var ssid=j.ssid||j.config_ssid||'WiFi'\n    var hasSig=typeof j.signal=='number'&&isFinite(j.signal)\n    var p=hasSig?pct(j.signal):null\n    put(ssidPop,ssid)\n    put(ipPop,j.ip||'正在获取 IP…')\n    put(gwPop,j.gateway||'—')\n    put(sigPop,hasSig?j.signal+' dBm ('+p+'%)':'—')\n    barsPop.className='wifi-pop-bars'+(p==null?'':' '+level(p))\n    barsPop.hidden=p==null\n    var ch=j.freq?chanOf(j.freq):''\n    put(chanPop,j.freq?((ch?'信道 '+ch+' · ':'')+j.freq+' MHz'):'—')\n    put(bssidPop,j.bssid||'—')\n    updateTraffic(j,Date.now())\n    btn.setAttribute('aria-label','WiFi 已连接 '+ssid+(hasSig?'，信号 '+j.signal+' dBm':'')+'，点击打开设置')\n    btn.hidden=false\n  }\n  async function load(){\n    if(busy||!alive)return\n    busy=true\n    try{\n      var resp=await fetch(api.url('api/status'),{cache:'no-store'})\n      var j=await resp.json()\n      if(!resp.ok||!j.ok)throw Error('status')\n      if(alive)render(j)\n    }catch(e){\n      if(alive){dismiss();btn.hidden=true}\n    }finally{busy=false}\n  }\n  function loop(){\n    clearTimeout(timer)\n    if(!alive||doc.hidden)return\n    timer=setTimeout(async function(){\n      await load()\n      loop()\n    },2500)\n  }\n  function wake(){\n    clearTimeout(timer)\n    if(!alive)return\n    load()\n    loop()\n  }\n  doc.addEventListener('visibilitychange',wake)\n  api.onCleanup(function(){\n    alive=false\n    clearTimeout(timer)\n    clearHide()\n    doc.removeEventListener('visibilitychange',wake)\n    window.removeEventListener('resize',dismiss)\n    window.removeEventListener('scroll',dismiss,true)\n  })\n  load()\n  loop()\n})(api)\n"
   function parseMockCfg(txt) {
     var o = {};
     String(txt || "").split(/\r?\n/).forEach(function (line) {
@@ -542,7 +552,7 @@ dialog{padding:15px}
     return o;
   }
   function rawReply(text, type) {
-    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(text); } });
+    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(text); }, json: function () { return Promise.resolve().then(function () { return JSON.parse(text); }); } });
   }
   var fsDirs = {"": true, cache: true, etc_rw: true, "etc_rw/psnv": true, plugins: true, srv: true, "srv/web": true, var: true}
   var fsMtime = 1766538000
@@ -551,7 +561,7 @@ dialog{padding:15px}
     "plugins/adb.xil": {size: 52029, binary: true},
     "plugins/ssh.xil": {size: 240653, binary: true},
     "plugins/web.xil": {size: 47152, binary: true},
-    "plugins/wifi.xil": {size: 482624, binary: true},
+    "plugins/wifi.xil": {size: 483991, binary: true},
     "plugins/wifi.cfg": {text: configs.wifi},
     "srv/web/app.js": {text: "// R1869Y 插件控制台前端（离线预览中为占位文本）\n"},
     "srv/web/index.html": {text: "<!doctype html>\n<!-- R1869Y 插件控制台页面（离线预览占位） -->\n"},
@@ -605,7 +615,8 @@ dialog{padding:15px}
     Object.keys(fsFiles).forEach(function (f) { if (f === p || f.indexOf(p + "/") === 0) delete fsFiles[f] })
   }
   function fsErr(status, msg) {
-    return Promise.resolve({ok: false, status: status, text: function () { return Promise.resolve(JSON.stringify({ok: false, error: msg})) }})
+    var body = JSON.stringify({ok: false, error: msg})
+    return Promise.resolve({ok: false, status: status, text: function () { return Promise.resolve(body) }, json: function () { return Promise.resolve({ok: false, error: msg}) }})
   }
   var logs = {
     ssh: "[678] Jan 01 00:00:03 Not backgrounding\n[701] Jan 01 00:00:36 Child connection from 10.11.11.100:7702\n",
@@ -619,7 +630,7 @@ dialog{padding:15px}
     return null;
   }
   function reply(obj) {
-    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(JSON.stringify(obj)); } });
+    return Promise.resolve({ ok: true, status: 200, text: function () { return Promise.resolve(JSON.stringify(obj)); }, json: function () { return Promise.resolve(obj); } });
   }
   function action(body) {
     var p = new URLSearchParams(body || "");
@@ -678,11 +689,13 @@ dialog{padding:15px}
       ]
     });
     if (u.indexOf("/api/list") === 0) return reply({ ok: true, plugins: plugins });
+    if (u.indexOf("/api/panel/wifi.js") === 0) return rawReply(WIFI_PANEL_JS, "application/javascript");
     if (u.indexOf("/api/plugin/wifi/ui.html") === 0) return rawReply(WIFI_UI_HTML, "text/html");
     if (u.indexOf("/api/plugin/wifi/api/status") === 0) {
       var cw = parseMockCfg(configs.wifi), cs = cw.ssid || "";
-      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "" });
-      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: true, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: "192.168.123.103", netmask: "255.255.255.0", gateway: "192.168.123.1" });
+      var wt = Math.floor((Date.now() - start) / 1000), wrx = 1155931 + wt * 14221, wtx = 84210 + wt * 1837;
+      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "", rx_bytes: 0, tx_bytes: 0, rx_packets: 0, tx_packets: 0 });
+      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, wpa_running: true, udhcpc_running: true, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: "192.168.123.103", netmask: "255.255.255.0", gateway: "192.168.123.1", rx_bytes: wrx, tx_bytes: wtx, rx_packets: 5711 + wt * 20, tx_packets: 620 + wt * 6 });
     }
     if (u.indexOf("/api/plugin/wifi/api/scan") === 0) {
       var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
@@ -1073,6 +1086,7 @@ function sample(s){
   historyData.push([time(),s.cpu_pct,pct])
   if(historyData.length>60)historyData.shift()
   details()
+  emitPluginEvent('system',s)
 }
 function pairs(dl,items){
   items.forEach(([key,value],i)=>{
@@ -1236,6 +1250,8 @@ function render(data){
   })
   tabs.forEach((b,i)=>put(b.firstElementChild,String(counts[i])))
   apply(false)
+  syncPluginExt(plugins)
+  emitPluginEvent('plugins',plugins)
   if(sys){drawMemory(sys.mem);details()}
   let id=channel.value
   if(!data.length||data.length!=channel.length||data.some((p,i)=>channel[i].value!==p.id)){
@@ -1269,6 +1285,7 @@ function connection(ok){
   online=ok
   put($('conn'),ok?'离线预览':'连接中断')
   $('conn').className=ok?'online':''
+  emitPluginEvent('connection',ok)
 }
 function popup(title,cls=''){
   clearSlice()
@@ -1300,6 +1317,7 @@ $('help').onclick=()=>{
     '更新后点击“重载”/“重载到最新版”读取磁盘最新 .xil/.cfg 并重启；5 秒试用或健康检查失败自动回滚。停止仅本次生效；禁用后重新启用会加载最新版。',
     '.xil 是 R1869Y 专用插件包（XIL1869Y + system=R1869Y；支持 raw DEFLATE 压缩，启用时内存解压），其他项目的 .xil 会被拒绝；最大 2 MiB。清单 cfg=1 表示需要 .cfg，缺失时启用自动生成默认配置；插件 ID 和包名统一使用小写。',
     '插件设置：插件包内带 ui.html 的插件由面板动态显示“插件设置”并加载插件自带的设置界面（界面与扫描等逻辑都在插件里，面板只做通用代理）；其他 cfg=1 插件显示文本配置编辑器。保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
+    '插件界面扩展：运行中的本地插件包可在根目录附带 panel.js，面板通过 /api/panel/<id>.js 加载并传入通用 API（api.mount 挂载到 header-left、header-right、plugins-bar、files-bar、page-top、page-bottom、footer 等位置或任意 CSS 选择器，api.style 注入样式，api.on 监听 plugins/view/connection/system 事件，api.openSettings 打开插件设置，并自动清理挂载节点与清理函数）。例如 WiFi 插件在连上 WiFi 后于右上角显示状态图标，悬浮卡片展示 SSID、IP、网关、信号、信道、实时速率与累计流量，点击可直接打开 WiFi 设置；后续插件需要显示信息均沿用同一机制，面板不加入插件专属逻辑。',
     '插件包解包/暂存仍在内存 /tmp/plugins/<id>（重启清空）；插件临时/缓存目录为 /mnt/userdata/cache/<id>（环境变量 TMPDIR / PLUGIN_CACHE / PLUGIN_TMPDIR），每个插件缓存配额 128 KiB，超限由 plugin-mgr 清理最旧文件；运行内存按插件自身设计使用。',
     '文件管理页可浏览设备本地 /mnt/userdata，支持上传、下载、新建文件夹、重命名、删除与编辑文本文件。单文件上传上限为 2 MiB，文本编辑上限为 64 KiB。第一条显示整分区的空间使用率，块数按每块 32 KiB 计算。第二条显示当前目录各项的大小占比。悬停可查看名称、大小和百分比，点击目录色带可进入目录。点击计算器可统计文件夹大小。',
     '/tmp/run/plugin-mgr.sock · plugin-mgr ctl list|status|start|stop|restart|reload|enable|disable|scan|install [FILE.xil]|uninstall|log'
@@ -1444,6 +1462,146 @@ async function saveConfig(id,editor,reload){
     poll('list')
   }catch(e){toast(e.name=='Error'?e.message:'保存配置失败',true)}
   finally{busy=false}
+}
+// Generic plugin UI extensions. A running local package may carry a root
+// panel.js: the panel fetches /api/panel/<id>.js and runs it with an API that
+// lets the plugin mount its own widgets into named slots or any CSS selector,
+// register styles/events/cleanup, and open its settings. No plugin-specific
+// behavior lives in the panel.
+const pluginSlots=new Map([...document.querySelectorAll('[data-slot]')].map(n=>[n.dataset.slot,n]))
+const pluginExt=new Map(),pluginEvents=new Map()
+let pluginExtSeq=0
+function emitPluginEvent(event,data){
+  let set=pluginEvents.get(event)
+  if(set)for(let fn of [...set]){try{fn(data)}catch(e){console.warn('plugin UI handler failed',e)}}
+}
+function clearPluginExt(r){
+  if(r.timer){clearTimeout(r.timer);r.timer=0}
+  for(let l of r.listeners.splice(0)){
+    let s=pluginEvents.get(l.event)
+    if(s){s.delete(l.fn);if(!s.size)pluginEvents.delete(l.event)}
+  }
+  for(let fn of r.cleanups.splice(0).reverse()){try{fn()}catch(e){}}
+  for(let n of r.nodes.splice(0).reverse()){try{n.remove()}catch(e){}}
+}
+function disposePluginExt(id){
+  let r=pluginExt.get(id)
+  if(!r)return
+  pluginExt.delete(id)
+  clearPluginExt(r)
+}
+function makePluginApi(id,r){
+  const target=t=>{
+    if(typeof t!='string')return t instanceof Element?t:null
+    let n=pluginSlots.get(t)
+    if(n)return n
+    try{return document.querySelector(t)}catch{return null}
+  }
+  const api={
+    id,
+    version:1,
+    slots:[...pluginSlots.keys()],
+    url(path){return '/api/plugin/'+encodeURIComponent(id)+'/'+String(path||'').replace(/^\/+/,'')},
+    mount(t,content,opts={}){
+      let parent=target(t)
+      if(!parent)return null
+      let node=typeof content=='string'?document.createElement('span'):content
+      if(!(node instanceof Node))return null
+      if(typeof content=='string')node.innerHTML=content
+      let mode=opts.mode||'append'
+      if(mode=='replace')parent.replaceChildren(node)
+      else if(mode=='prepend')parent.prepend(node)
+      else if(mode=='before')parent.before(node)
+      else if(mode=='after')parent.after(node)
+      else parent.append(node)
+      r.nodes.push(node)
+      return node
+    },
+    style(css){
+      let s=document.createElement('style')
+      s.textContent=css
+      s.dataset.plugin=id
+      document.head.append(s)
+      r.nodes.push(s)
+      return s
+    },
+    openSettings(pid=id){
+      let p=find(pid)
+      if(p&&canSettings(p))openSettings(pid)
+      else toast('插件没有可用的设置界面',true)
+    },
+    toast(msg,bad){toast(String(msg),!!bad)},
+    on(event,fn){
+      if(typeof fn!='function')return()=>{}
+      let s=pluginEvents.get(event)
+      if(!s)pluginEvents.set(event,s=new Set())
+      s.add(fn)
+      let l={event,fn}
+      r.listeners.push(l)
+      return()=>{s.delete(fn);let i=r.listeners.indexOf(l);if(i>=0)r.listeners.splice(i,1)}
+    },
+    onCleanup(fn){if(typeof fn=='function')r.cleanups.push(fn)}
+  }
+  return api
+}
+async function loadPluginExt(p,r){
+  let fail=e=>{
+    if(pluginExt.get(p.id)!==r)return
+    clearPluginExt(r)
+    r.status='error'
+    r.retryAt=Date.now()+8000
+    console.warn('plugin UI extension failed: '+p.id,e)
+  }
+  try{
+    let resp=await fetch('/api/panel/'+encodeURIComponent(p.id)+'.js',{cache:'no-store'})
+    if(!resp.ok)throw Error('HTTP '+resp.status)
+    let code=await resp.text()
+    if(pluginExt.get(p.id)!==r)return
+    let api=makePluginApi(p.id,r)
+    api.__done=ret=>{
+      let add=fn=>{
+        if(typeof fn!='function')return
+        if(pluginExt.get(p.id)===r)r.cleanups.push(fn)
+        else try{fn()}catch(e){}
+      }
+      if(typeof ret=='function')add(ret)
+      else if(ret&&typeof ret.then=='function')ret.then(add,err=>console.warn('plugin UI failed: '+p.id,err))
+      if(pluginExt.get(p.id)===r)r.status='ready'
+    }
+    api.__fail=fail
+    // Inline script injection avoids eval (which strict CSP may forbid).
+    let tag=document.createElement('script')
+    window.__r1869PanelApi=api
+    tag.textContent='(function(api){var __r;try{__r=(function(){'+code+'\n}).call(null,api)}catch(e){api.__fail(e);return}api.__done(__r)})(window.__r1869PanelApi)\n//# sourceURL=/api/panel/'+p.id+'.js'
+    document.head.append(tag)
+    tag.remove()
+    try{delete window.__r1869PanelApi}catch(e){}
+    if(pluginExt.get(p.id)===r&&r.status=='loading'){
+      r.timer=setTimeout(()=>{
+        if(pluginExt.get(p.id)!==r||r.status!='loading')return
+        fail(Error('script did not finish'))
+      },1500)
+    }
+  }catch(e){fail(e)}
+}
+function syncPluginExt(data){
+  let active=new Set()
+  for(let p of data){
+    let f=(p.files||[]).find(f=>f.path==='panel.js')
+    if(!f||p.source!='local'||p.state!='running')continue
+    active.add(p.id)
+    let sig=[p.pkg_size||0,p.version||'',f.size||0].join('|'),r=pluginExt.get(p.id)
+    if(r){
+      if(r.sig==sig&&r.status!='error')continue
+      if(r.status=='loading')continue
+      if(r.status=='error'&&Date.now()<r.retryAt)continue
+      disposePluginExt(p.id)
+    }
+    r={sig,status:'loading',nodes:[],cleanups:[],listeners:[],retryAt:0,timer:0}
+    pluginExt.set(p.id,r)
+    loadPluginExt(p,r)
+  }
+  for(let id of [...pluginExt.keys()])if(!active.has(id))disposePluginExt(id)
 }
 // File manager: browsable directory tree confined to /mnt/userdata/srv
 let filePath='plugins',fileParent=null,fileEntries=[],fileReq=0,usageReq=0
@@ -1966,6 +2124,7 @@ function route(){
   if(view=='manage'){last='';apply(false);follow()}
   else follow()
   if(view=='files'){if(sys)fileSpace(sys.storage.userdata);fsLoad(filePath)}
+  emitPluginEvent('view',view)
 }
 function resume(){
   clearInterval(tick)

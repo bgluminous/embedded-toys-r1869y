@@ -2,6 +2,9 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:#d5dadf;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
 .wrap{width:min(1392px,95%);margin:auto}
+.slot{display:flex;align-items:center;gap:8px;min-width:0;flex:none}
+.slot:empty{display:none}
+.slot>*{min-width:0}
 .flex,button,a,label,.state,#stats span{display:flex;align-items:center;gap:8px}
 button,input,select,a{color:inherit;font:inherit;border:0;background:none;padding:0}
 button,select,a{cursor:pointer;text-decoration:none;justify-content:center;border-radius:4px;transition:background .15s,color .15s,transform .15s}
@@ -216,7 +219,7 @@ dialog.config{width:min(640px,94%)}
 .cfgform input[type=text],.cfgform input[type=password],.cfgform select{width:100%;height:34px;border:1px solid #363c41;border-radius:4px;background:#101215;padding:0 9px;color:#e6ecef;font:13px var(--mono);outline:none}
 .cfgform input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
 dialog.config.pluginui-dialog{width:min(700px,96%)}
-.pluginui{display:block;width:100%;height:min(73vh,560px);min-height:360px;border:1px solid var(--line);border-radius:5px;background:#101214}
+.pluginui{display:block;width:100%;height:min(66vh,500px);min-height:360px;border:1px solid var(--line);border-radius:5px;background:#101214}
 dialog textarea{width:100%;min-height:220px;resize:vertical;background:#101214;border:1px solid var(--line);border-radius:4px;padding:10px;color:#e6ecef;font:12px/1.55 var(--mono);outline:none}
 #toast{position:fixed;bottom:30px;left:50%;translate:-50% 0;max-width:92%;background:#23282e;border:1px solid #42484e;border-radius:5px;box-shadow:0 6px 32px #0005;padding:11px 18px;overflow-wrap:anywhere}
 [hidden]{display:none!important}

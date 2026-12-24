@@ -1175,6 +1175,38 @@ static void status_iface_gateway(char *gw, size_t gwsz)
     fclose(f);
 }
 
+/* Interface traffic counters from /proc/net/dev (cumulative bytes/packets). */
+static void status_iface_netdev(unsigned long long *rx_bytes, unsigned long long *tx_bytes,
+                                unsigned long long *rx_packets, unsigned long long *tx_packets)
+{
+    *rx_bytes = *tx_bytes = *rx_packets = *tx_packets = 0;
+    FILE *f = fopen("/proc/net/dev", "r");
+    if (!f) return;
+    char line[512];
+    while (fgets(line, sizeof(line), f)) {
+        char *colon = strchr(line, ':');
+        if (!colon) continue;
+        *colon = 0;
+        char *name = line;
+        while (*name == ' ' || *name == '\t') name++;
+        char *end = colon;
+        while (end > name && (end[-1] == ' ' || end[-1] == '\t')) end--;
+        *end = 0;
+        if (strcmp(name, P_IFACE) != 0) continue;
+        unsigned long long rb = 0, rp = 0, tb = 0, tp = 0;
+        int n = sscanf(colon + 1, "%llu %llu %*u %*u %*u %*u %*u %*u %llu %llu",
+                       &rb, &rp, &tb, &tp);
+        if (n == 4) {
+            *rx_bytes = rb;
+            *rx_packets = rp;
+            *tx_bytes = tb;
+            *tx_packets = tp;
+        }
+        break;
+    }
+    fclose(f);
+}
+
 static void ui_handle_status(int fd, int head_only)
 {
     char wpa_state[40] = "", ssid[80] = "", bssid[40] = "", keymgmt[40] = "";
@@ -1205,6 +1237,8 @@ static void ui_handle_status(int fd, int head_only)
     if (ifip[0]) snprintf(ip, sizeof(ip), "%s", ifip);
     else if (wpa_ip[0]) snprintf(ip, sizeof(ip), "%s", wpa_ip);
     status_iface_gateway(gw, sizeof(gw));
+    unsigned long long rx_bytes = 0, tx_bytes = 0, rx_packets = 0, tx_packets = 0;
+    status_iface_netdev(&rx_bytes, &tx_bytes, &rx_packets, &tx_packets);
     int iface_ok = status_iface_present();
     int wpa_ok = g_wpa_pid > 0 && kill(g_wpa_pid, 0) == 0;
     int dhc_ok = g_dhc_pid > 0 && kill(g_dhc_pid, 0) == 0;
@@ -1239,6 +1273,8 @@ static void ui_handle_status(int fd, int head_only)
     sb_json_str(&b, ifmask);
     sb_puts(&b, ",\"gateway\":");
     sb_json_str(&b, gw);
+    sb_printf(&b, ",\"rx_bytes\":%llu,\"tx_bytes\":%llu,\"rx_packets\":%llu,\"tx_packets\":%llu",
+              rx_bytes, tx_bytes, rx_packets, tx_packets);
     sb_puts(&b, "}");
     if (b.oom) ui_json_reply(fd, 500, "{\"ok\":false,\"error\":\"out of memory\"}", head_only);
     else ui_json_reply(fd, 200, b.p, head_only);
