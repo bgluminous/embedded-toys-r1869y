@@ -77,7 +77,7 @@ python .\tools\build\pack_web.py --terser .\build\web-tools\node_modules\terser\
 python .\tools\build\preview_web.py
 ```
 
-[pack_web.py](pack_web.py) 将 `index.html`、`style.css`、`app.js` 放在 [plugin-web.zip](../../resources/prebuilt/plugin-web.zip) 根目录。当前版本 ZIP 为 29,186 字节，解压后合计 78,985 字节。ZIP 注释保存源文件指纹。指纹或文件列表不匹配时，构建会改用未压缩的网页源码，可能导致 rootfs 超限。
+[pack_web.py](pack_web.py) 将 `index.html`、`style.css`、`app.js` 放在 [plugin-web.zip](../../resources/prebuilt/plugin-web.zip) 根目录。当前版本 ZIP 为 29,273 字节，解压后合计 79,232 字节。ZIP 注释保存源文件指纹。指纹或文件列表不匹配时，构建会改用未压缩的网页源码，可能导致 rootfs 超限。
 
 - **只更新页面**时，备份设备的 `/mnt/userdata/srv/web/`，解压 ZIP 后将三个文件直接放入此目录，刷新浏览器。避免多套一层文件夹。
 - **更新服务端**时，使用同版本的 `web.xil`，从插件管理页上传后重载。`webd` 默认监听 80 端口。更新服务端不会单独替换静态页。

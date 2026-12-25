@@ -138,7 +138,7 @@ tools/flash/README.md。若无法读取，
 | 插件包 | KiB | 用途 |
 | --- | ---: | --- |
 | [wifi.xil](https://raw.githubusercontent.com/bgluminous/embedded-toys-r1869y/main/release/packages/wifi.xil)&nbsp;v6 | 481.3 | 连接 2.4 GHz Wi-Fi，支持固定 MAC、局域网访问、DHCP 和静态 IPv4 |
-| [web.xil](https://raw.githubusercontent.com/bgluminous/embedded-toys-r1869y/main/release/packages/web.xil)&nbsp;v9 | 52.0 | Web 管理服务与设备 API |
+| [web.xil](https://raw.githubusercontent.com/bgluminous/embedded-toys-r1869y/main/release/packages/web.xil)&nbsp;v10 | 52.0 | Web 管理服务与设备 API |
 | [adb.xil](https://raw.githubusercontent.com/bgluminous/embedded-toys-r1869y/main/release/packages/adb.xil)&nbsp;v2 | 50.8 | USB 调试与命令行 |
 | [ssh.xil](https://raw.githubusercontent.com/bgluminous/embedded-toys-r1869y/main/release/packages/ssh.xil)&nbsp;v1 | 235.0 | Dropbear 远程终端 |
 | [frpc.xil](https://raw.githubusercontent.com/bgluminous/embedded-toys-r1869y/main/release/packages/frpc.xil)&nbsp;v1 | 71.2 | 可选的 TCP 反向代理，需单独安装 |

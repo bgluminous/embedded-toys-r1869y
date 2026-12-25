@@ -22,7 +22,7 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"9", ssh:"1", wifi:"6", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"10", ssh:"1", wifi:"6", frpc:"1", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, frpc:__FRPC_PKG_SIZE__, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":102696,wpa_supplicant:528808,"run.sh":156,"default.cfg":__WIFI_CFG_SIZE__}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [

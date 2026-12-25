@@ -544,7 +544,7 @@ dialog{padding:15px}
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"9", ssh:"1", wifi:"6", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"10", ssh:"1", wifi:"6", frpc:"1", adb:"2"}
   var pluginSizes = {web:53264, ssh:240653, wifi:492826, frpc:72958, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":9775,"ui.html":21073,"wifi-manage":102696,wpa_supplicant:528808,"run.sh":156,"default.cfg":336}, frpc:{"default.cfg":401,"frpc":112668,"panel.js":7518,"run.sh":71,"ui.html":14529}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
@@ -1403,7 +1403,13 @@ function makeRow(p,row){
   row.reload=mark(btn(op,'',()=>ask(row.plugin,'reload'),'reload'),'reload','重载',id,'重载插件，读取磁盘上的插件包和配置后重启')
   mark(btn(op,'',open,'more'),'info','详情',id,'插件详情与更多操作')
 }
-function render(data){
+function pluginSort(a,b){
+  let an=String(a.name||a.id||''),bn=String(b.name||b.id||'')
+  return an.localeCompare(bn,undefined,{sensitivity:'base',numeric:true})||
+    String(a.id||'').localeCompare(String(b.id||''),undefined,{sensitivity:'base',numeric:true})
+}
+function render(input){
+  let data=[...input].sort(pluginSort)
   let counts=[data.length,0,0,0]
   plugins=data
   for(let [id,row] of rows)if(!data.some(p=>p.id==id)){

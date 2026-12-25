@@ -481,7 +481,13 @@ function makeRow(p,row){
   row.reload=mark(btn(op,'',()=>ask(row.plugin,'reload'),'reload'),'reload','重载',id,'重载插件，读取磁盘上的插件包和配置后重启')
   mark(btn(op,'',open,'more'),'info','详情',id,'插件详情与更多操作')
 }
-function render(data){
+function pluginSort(a,b){
+  let an=String(a.name||a.id||''),bn=String(b.name||b.id||'')
+  return an.localeCompare(bn,undefined,{sensitivity:'base',numeric:true})||
+    String(a.id||'').localeCompare(String(b.id||''),undefined,{sensitivity:'base',numeric:true})
+}
+function render(input){
+  let data=[...input].sort(pluginSort)
   let counts=[data.length,0,0,0]
   plugins=data
   for(let [id,row] of rows)if(!data.some(p=>p.id==id)){
