@@ -1,82 +1,126 @@
-# R1869Y 恢复平台 U-Boot 改动源码快照
+# R1869Y Web Failsafe 开发指南
 
-本目录保存 **R1869Y 专用 Web Failsafe 恢复平台**（`tools/flash/u-boot-diag.bin`）相对原 U-Boot 2027.01 ZX297520V3 源码树（`7520v3-u-boot-main`）的改动文件，按源码树相对路径存放，不是完整可独立编译的 U-Boot 树。
+[项目首页](../../README.md) · [加载恢复平台与备份](../../tools/flash/README.md) · [Linux 固件构建](../../tools/build/README.md)
 
-完整原版 U-Boot 备份与旧版产物在构建机临时目录 `C:\Users\Luminous\AppData\Local\Temp\opencode\r1869y\loader\src_uboot\`（`orig_backup\` 为修改前备份）。
+Web Failsafe v8 是在 RAM 中运行的独立恢复环境，提供固件刷写、备份导出和闪存分区查看。仅加载恢复程序不会覆盖闪存。**刷入本项目的 v10 Linux 固件后，设备原有的 4G 功能将无法使用。**
 
-## 文件对应
+本目录按 U-Boot 源树的相对路径保存 ZX297520V3 移植版的**改动快照**。独立重建需要与之匹配的 `7520v3-u-boot-main` 源树（U-Boot 2027.01）。若只想恢复设备，请按[刷机指南](../../tools/flash/README.md)使用随附程序。
 
-| 文件 | 说明 |
-|---|---|
-| `.config`、`configs/zx297520v3_defconfig` | 裁剪配置：保留 USB gadget/RNDIS、MTK TCP/HTTPD；禁用 bootstd/bootm/env/net boot/LZMA/ZLIB/HASH/随机库等（不依赖 LIB_RAND，见下文）。P0/P1 配置含 `CONFIG_SKIP_RELOCATE=y`、`CONFIG_SYS_MALLOC_LEN=0x100000`（1 MiB 堆）；P1 另禁用 `CONFIG_ZX29_GMAC`、`CONFIG_LMB`、`CONFIG_REGEX`、`CONFIG_OF_TRANSLATE` |
-| `board/zx/zx297520v3/zx297520v3.c` | `board_late_init` 打印 CPU 时钟后调用 `zx_flash_init()` + `failsafe_main()`（P1 去掉 `run_command("httpd")`、env/RNDIS 重复初始化与 `command.h` 依赖），删除 stock boot/GPIO 复位检测/bootargs |
-| `failsafe/failsafe.c` | 合并静态资源和纯文本响应，按原顺序匹配上传目标，复用刷写进度 JSON 输出；默认 IP `10.11.11.1`；`version_handler` 标识 `R1869Y Web Failsafe v8`；P0 原位运行时将 HTTP 上传窗口限制在 `__image_copy_start` 下方 512KB 内（`#ifdef CONFIG_SKIP_RELOCATE`）；P1 删除 `do_httpd`/`U_BOOT_CMD(httpd)`，改为 `failsafe_main()`（保留升级完成后 1s 复位），不依赖环境变量 |
-| `failsafe/dhcpd.c` | 默认回退 IP 改为 `10.11.11.1`（地址池 `10.11.11.100~200` 默认值；env 仅作可选覆盖）；P1 删除 `do_dhcpd`/`U_BOOT_CMD(dhcpd)` |
-| `failsafe/zx_flash.c`、`.h`、`Makefile` | NOR-only：仅 `XM25QU64C 8MB` 与 v8 六分区布局（nvrofs 32K SquashFS @0x8000 / uboot @0x10000 / imagefs 3904K @0x38000 / rootfs @0x408000 / userdata 3424K @0x4A8000）；删除 NAND/BBM/profile/16MB/mtdparts/mirror 与未使用函数；不编译 `zx_stock_boot.c` |
-| `net/mtk_httpd.c` | 上传 ID 由 `rand()` 改为单调递增 `upload_id_seq`（非零），避免为单个 ID 恢复随机库配置 |
-| `failsafe/fsdata/` | R1869Y 专用页面（`index.html`、`style.css`、`main.js`、`flashing.html`、`fail.html`、`404.html`、`Makefile`，已删 `booting`）；三个页签按当前最高内容共用一行，预留滚动条位置。弹窗关闭与 toast 提示不依赖 form 提交或 `alert()`，兼容沙箱预览 |
-| `arch/arm/config.mk` | P0：`CONFIG_SKIP_RELOCATE=y` 时不加链接 `-pie`（消除 `.rel.dyn`），并跳过 `checkarmreloc`（无动态重定位）；未启用该配置时与原版一致 |
-| `arch/arm/lib/crt0.S` | P0：`CONFIG_SKIP_RELOCATE` 时跳过 `relocate_code`/`relocate_vectors`，使用 `new_gd`/`start_addr_sp`、清 BSS 后直接进入 `board_init_r`（原位运行于 `0x21DF0000`）；未启用时与原版一致 |
-| `cmd/Makefile` | P1：清空命令对象列表（恢复平台不再构建任何 U-Boot 命令，无 CLI/command 依赖） |
-| `env/Makefile`、`env/env_stub.c` | P1：环境子系统不构建原 `env/*.c`，仅编译约 80B 的最小桩（`env_get` 返回 NULL、`env_get_ulong/hex` 返回默认值、`env_set*` 空操作、`eth_env_*` 空操作） |
-| `include/env.h` | P1：`CONFIG_FAILSAFE` 下将 `U_BOOT_ENV_CALLBACK` 宏置空，移除 env callback 表及 `on_console`/`on_ethaddr`/`on_loadaddr` 等回调函数 |
-| `common/board_r.c` | P1：`run_main_loop()` 不再调用 `main_loop()`（直接返回，避免链接 CLI/main）；移除 `initr_net`/`eth_initialize` 调用（原版 board_late_init 在进入 initr_net 前已阻塞于 Failsafe）；P2：移除 `stdio_init_tables`/`serial_initialize`/`initr_announce`/`dm_announce`/`stdio_add_devices`/`jumptable_init`/`console_init_r`/`console_announce_r`/`show_board_info` 等初始化调用 |
-| `drivers/usb/gadget/ether.c` | P1：`usb_eth_start()` 连接超时固定为 60s（不再读 `cdc_connect_timeout` 等环境变量） |
-| `net/eth_common.c` | P1：`eth_set_current()` 在环境变量缺失（`ethact`/`ethprime`=NULL）时保留已选中的 `usb_ether`，不再调用 `eth_set_dev(NULL)` 清空当前网卡 |
-| `common/board_f.c` | P2：移除 `init_baud_rate`/`serial_init`/`console_init_f`/`display_options`/`display_text_info`/`checkcpu`/`print_cpuinfo`/`show_board_info`/`announce_dram_init`/`show_dram_config`/`display_new_sp` 等串口、控制台与显示初始化调用（保留 timer/DRAM/DM 等必需初始化） |
-| `common/Makefile` | P2：`dlmalloc.o` 改为 `mini_malloc.o`，新增 `silent_console.o`，移除 `console.o`、`stdio.o`、`exports.o` 构建 |
-| `common/mini_malloc.c` | P2（新增）：极简 first-fit 物理块分配器（16B 边界标记块头，8B 对齐），支持 `malloc/calloc/realloc/free/memalign`（含 64B 对齐）、`initf_malloc`/`mem_malloc_init`；预重定位阶段仍回退 `malloc_simple/memalign_simple`；释放时前后合并；替代 dlmalloc |
-| `common/silent_console.c` | P2（新增）：极简 PL011 直写 UART 日志：`uart1 @ 0x1408000`，轮询 `FR.TXFF(bit5)` 后写 `DR`，`\n` 自动补 `\r`；沿用 DTS `skip-init`；保留 `printf/vprintf` 原实现，所有现有日志文本不变；提供 `debug_uart_init` 空桩及 console/stdio/serial 取字符/注册等空桩（`ctrlc` 恒 0）。未增加日志缓冲或 Web 日志接口 |
-| `drivers/Makefile` | P2：移除 `serial/` 目录构建（不再编译通用 DM serial/PL01x 驱动栈） |
+## 当前程序与历史记录
 
-## 构建环境与命令
+| 项目 | 当前值 |
+| --- | --- |
+| 下载到 RAM 的程序 | [tools/flash/u-boot-diag.bin](../../tools/flash/u-boot-diag.bin) |
+| 版本标识 | `R1869Y Web Failsafe v8`，P2 裁剪配置 |
+| 二进制大小 | 117,608 字节，距 128 KiB 尚有 13,464 字节 |
+| 编译配置 | [当前配置](.config) · [板级默认配置](configs/zx297520v3_defconfig) |
+| 链接地址 | `0x21DF0000`，启用 `CONFIG_SKIP_RELOCATE` |
+| 传输 | USB RNDIS `0D00:0721`，HTTP `10.11.11.1`，端口 80 |
 
-当前默认 `tools/flash/u-boot-diag.bin` 为 **P2：117,608 B，MD5 `fb153c6692bbaf03e48c48d8971d0289`**。旧版 P0/P1 候选、旧恢复 U-Boot 备份以及 v6–v9 历史数据已清理，仅保留当前 P2 与 `backup/` 原厂备份。完整重编时版本时间等字段可能改变，体积与 MD5 以实际产物为准。
+当前程序的 MD5 为 `fb153c6692bbaf03e48c48d8971d0289`，与仓库中的 `backup/recovery-p2/u-boot-diag-p2.bin` 一致。
 
-**P2 默认（+ 极简分配器/直写 UART 日志/去 console·stdio·serial 栈，2026-12-24）**：`backup/recovery-p2/u-boot-diag-p2.bin`，**117,608 B**（128K 分区余 **13,464 B**；160K 分区余 46,744 B；低于报告 P2 估算 120.1 KB），MD5 `fb153c6692bbaf03e48c48d8971d0289`，SHA-256 `c117ef63f7ed73fa45118faac29c4ee9d1db9881364bf25b8d3f41345b751c80`；`.rel.dyn` 为 0 字节、无重定位，entry `0x21DF0000`。改动：`common/mini_malloc.c` 替代 dlmalloc（first-fit + 边界标记，支持 free/memalign）；保留全部 `printf/vprintf` 日志文本与调用，底层改为 `common/silent_console.c` 直写 PL011 `uart1 @ 0x1408000`（沿用 `skip-init`，无额外日志缓冲/Web 接口）；去掉通用 console/stdio/DM serial/PL01x 栈、`exports.o`/`jumptable_init`、`display_options` 等；所有 Failsafe 路由/页面/只读备份逻辑不变。已通过现有 BootLoader 下载到 RAM 实测（**未写任何 Flash**）：Web Failsafe 约 0.5s 就绪，`/version`、`/get_partitions` 最终 v10 动态表、`/get_flash_info`、页面 200 gzip、`/404.html` 404、连续 120 次页面 GET 无错误、`/backup` 只读校验（nvrofs/uboot/rootfs/imagefs/userdata/raw，raw 切片与各分区逐一一致）全部通过。**已替换为默认 `tools/flash/u-boot-diag.bin`，尚未实测刷写路径**；详见 [out/recovery-p2/build-info.txt](../out/recovery-p2/build-info.txt)。
+[早期 P2 构建记录](../../backup/recovery-p2/build-info.txt) 对应的是 **117,096 字节**候选版。记录中的体积、摘要和测试结果只能用于识别当时的构建。当前文件请核对[工具校验清单](../../tools/flash/checksums.txt)。
 
-历史提示：P0/P1 的详细记录保留在 `docs/NOTES-启动链踩坑记录.md` 与 `docs/TODO-后续待办事项.md`，对应旧候选与 legacy 二进制已清理。
+## 分区识别
 
-构建机工具位于 `C:\Users\Luminous\AppData\Local\Temp\opencode\tools\`：
+[闪存驱动](failsafe/zx_flash.c) 识别 XM25QU64C 8 MiB SPI NOR，读取并检查设备上的 ZTE 分区表。表可用时按实读值建立动态分区，找不到有效表时回退到静态 v8 布局。恢复平台的 v8 版本号不能用来推断正在运行的 Linux 固件布局。
 
-- `arm-none-eabi-gcc 13.3.1`（`armgcc\arm-gnu-toolchain-13.3.rel1-mingw-w64-i686-arm-none-eabi\bin`）
-- `make.exe 4.4.1`（`bin\make.exe`）
-- `zig cc 0.14.1`（`zig-x86_64-windows-0.14.1`）+ `ubtools/hcc.sh` 包装为 `HOSTCC`
-- Git for Windows 的 `usr\bin`（提供 sh/awk 等）
-- 发布版在构建机使用 Python 3.13、`minify-html==0.18.1`、`zopfli==0.4.3`、Node.js 与 `terser@5.44.1`。Terser 为可选的 JS 压缩步骤，保留 HTML 内调用的 `$`、`backup` 和 `loadParts`。
+| 来源 | rootfs 起点 / 容量 | userdata 起点 / 容量 |
+| --- | --- | --- |
+| v8 静态回退表 | `0x408000` / 640 KiB | `0x4A8000` / 3,424 KiB |
+| [v10 最终布局](../../tools/build/README.md#分区布局) | `0x408000` / 576 KiB | `0x498000` / 3,488 KiB |
 
-下面的命令从项目根目录运行。完整源码树需先应用本快照的配置和其余源码，工具链需已解压。同步本快照修改的所有文件（`.config`、defconfig、`arch/arm/config.mk`、`arch/arm/lib/crt0.S`、`board/zx/zx297520v3/zx297520v3.c`、`failsafe/*`、`drivers/usb/gadget/ether.c`、`common/Makefile`、`common/board_f.c`、`common/board_r.c`、`common/mini_malloc.c`、`common/silent_console.c`、`drivers/Makefile`、`env/Makefile`、`env/env_stub.c`、`cmd/Makefile`、`net/eth_common.c`、`include/env.h` 与网页），保留原树中的 `embed.S`；注意 `common/dlmalloc.c` 不再参与构建，`common/console.c`/`common/stdio.c` 保持原文件但不再构建。注意：本快照当前为 P2 候选（P1 配置 + P2 的 `common/`/`drivers/Makefile` 改动；`CONFIG_SKIP_RELOCATE=y`、`CONFIG_SYS_MALLOC_LEN=0x100000`，并禁用 GMAC/LMB/REGEX/OF_TRANSLATE、CLI 命令与环境子系统）；重建 v8 默认版需还原 `.config`/defconfig 以及 P0/P1/P2 修改的源文件。
+页面的选择卡片使用静态初值，容量限制优先读取 `/get_partitions` 的对应项。调试时同时检查 `has_ptable`、分区名称、起始偏移和大小。读取失败或使用回退值时，不要假定设备符合 v10 分区条件。
+
+## 源码导航
+
+| 模块 | 入口与职责 |
+| --- | --- |
+| 板级启动 | [zx297520v3.c](board/zx/zx297520v3/zx297520v3.c) 在 `board_late_init` 初始化闪存并直接调用 `failsafe_main` |
+| HTTP 与分区 | [failsafe.c](failsafe/failsafe.c) 管理静态资源、上传和进度。[zx_flash.h](failsafe/zx_flash.h) 定义闪存接口 |
+| USB 网络 | [ether.c](drivers/usb/gadget/ether.c) 设置连接等待时间，[eth_common.c](net/eth_common.c) 保留已选 USB 网卡，[dhcpd.c](failsafe/dhcpd.c) 提供地址分配 |
+| 上传会话 | [mtk_httpd.c](net/mtk_httpd.c) 用非零递增 ID 区分上传，避免引入随机库 |
+| 前端资源 | [fsdata/](failsafe/fsdata/) 含四个 HTML 页面、CSS、JS 及构建规则 |
+| 内存分配 | [mini_malloc.c](common/mini_malloc.c) 使用首次适配与相邻空闲块合并，保留对齐分配接口 |
+| 日志与控制台 | [silent_console.c](common/silent_console.c) 保留 `printf` 日志，经 PL011 UART1 直接输出 |
+| 环境变量 | [env_stub.c](env/env_stub.c) 及 [env.h](include/env.h) 为裁剪配置提供默认值和空实现 |
+
+### 三次裁剪保留的约束
+
+- **P0 原位运行。** [ARM 链接配置](arch/arm/config.mk)与 [crt0.S](arch/arm/lib/crt0.S) 配合跳过重定位，保留 BSS 初始化。堆配置为 1 MiB。上传缓冲区以实际内存上界和镜像起点为限，额外保留 512 KiB 间隔。
+- **P1 直接启动。** 不经过命令行启动 HTTP 服务。命令列表、通用环境变量和重复网络初始化已裁剪。不要重新引入 `rand()` 或依赖 CLI 的启动路径。
+- **P2 精简运行时。** [board_f.c](common/board_f.c)、[board_r.c](common/board_r.c)、[common/Makefile](common/Makefile) 与 [drivers/Makefile](drivers/Makefile) 配套使用。移除了通用 console、stdio、DM serial 和导出跳转表。串口沿用 `skip-init`，底层写入 `0x1408000`，没有增加 Web 日志缓冲。
+
+## 页面与接口
+
+[首页](failsafe/fsdata/index.html) 和 [主脚本](failsafe/fsdata/main.js) 共享三个页签。上传确认后进入 [flashing.html](failsafe/fsdata/flashing.html)。界面失败与未命中资源分别由 [fail.html](failsafe/fsdata/fail.html) 和 [404.html](failsafe/fsdata/404.html) 处理。
+
+| 路径 | 用途 |
+| --- | --- |
+| `/version`、`/get_flash_info` | 恢复版本与闪存型号 |
+| `/get_partitions` | 返回分区表来源、偏移和大小 |
+| `/backup` | 整片或指定分区导出。项目记录中单独读取 zloader 曾挂起，优先导出整片 |
+| `/upload`、`/flash_step` | 上传、核对长度和 MD5，然后分步擦除和写入 |
+| `/flash_chunk` | 分段擦除、写入与重试 |
+
+`/flash_chunk` 使用 `multipart/form-data` 表单，按操作模式、地址、长度、内容摘要及可选 `nonce` 判断重复请求。[rootfs 写入脚本](../../tools/flash/flash_rootfs_chunk.py) 每次操作都会生成新值。仅比较长度和地址的描述对应旧实现。
+
+## 重建环境
+
+历史构建使用 ARM GNU Toolchain 13.3.1（`arm-none-eabi-`）、GNU Make 4.4.1、Git for Windows 的 shell 与 awk、Zig 0.14.1 和针对主机编译器的 `hcc.sh` 包装脚本。完整 U-Boot 源树及该包装脚本需自行准备。下列命令假定工具已在 `PATH`，工作路径不含空格。
+
+### 将快照应用到独立副本
+
+从本项目根目录执行。将 `UBOOT_SRC` 环境变量指向一份可覆盖的完整源树副本。脚本检查外部源树后复制本目录的代码和配置，包含隐藏的 `.config`。不要覆盖唯一的原始源码。
 
 ```powershell
-$T = 'C:\Users\Luminous\AppData\Local\Temp\opencode'
-$U = "$T\r1869y\loader\src_uboot\7520v3-u-boot-main"
-$pack = (Resolve-Path .\tools\build\pack_recovery.py).Path.Replace('\','/')
-Copy-Item .\tools\build\recovery-src\failsafe\failsafe.c -Destination "$U\failsafe"
-Copy-Item .\tools\build\recovery-src\board\zx\zx297520v3\zx297520v3.c -Destination "$U\board\zx\zx297520v3"
-Copy-Item .\tools\build\recovery-src\common\* -Destination "$U\common"
-Copy-Item .\tools\build\recovery-src\drivers\Makefile -Destination "$U\drivers"
-Copy-Item .\tools\build\recovery-src\failsafe\fsdata\* -Destination "$U\failsafe\fsdata"
-python -m pip install minify-html==0.18.1 zopfli==0.4.3
-$min = Join-Path $env:TEMP 'r1869y-web-tools'
-npm install --prefix "$min" --ignore-scripts --no-audit --no-fund terser@5.44.1
-$terser = (Resolve-Path "$min\node_modules\terser\bin\terser").Path.Replace('\','/')
-$hc = ($T -replace '\\','/') + '/tools/ubtools/hcc.sh'
-$env:PATH = "$T\tools\ubtools;$T\tools\zig-x86_64-windows-0.14.1;C:\Program Files\Git\usr\bin;$T\tools\bin;$T\tools\armgcc\arm-gnu-toolchain-13.3.rel1-mingw-w64-i686-arm-none-eabi\bin;$env:PATH"
-Set-Location $U
-& "$T\tools\bin\make.exe" -j4 CROSS_COMPILE=arm-none-eabi- "HOSTCC=$hc" "WEB_GZIP=python $pack --terser $terser"
-if ($LASTEXITCODE -ne 0) { throw 'U-Boot build failed' }
-Get-FileHash "$U\u-boot.bin" -Algorithm MD5
+if (-not $env:UBOOT_SRC) { throw 'Set UBOOT_SRC to a working copy' }
+$tree = (Resolve-Path -LiteralPath $env:UBOOT_SRC).Path
+$snapshot = (Resolve-Path -LiteralPath .\src\recovery).Path
+if ($tree -eq $snapshot -or !(Test-Path -LiteralPath "$tree\Makefile")) {
+    throw 'Expected a complete U-Boot tree'
+}
+Get-ChildItem -LiteralPath $snapshot -Force | Where-Object Name -ne 'README.md' |
+    Copy-Item -Destination $tree -Recurse -Force
 ```
 
-v8 本次六个文件共 **9,114 B**（v7 为 9,115 B，v6 为 9,118 B）。跳过 terser 时体积略大，以实际产物与 gzip 对象核对为准；建议保留 Terser 步骤。三个构建方式均输出标准 gzip，设备端无需新增依赖。改动压缩脚本或更换参数后，应重建六个嵌入对象并核对大小。
+### 压缩和编译
 
-## 关键坑（重新编译前必看）
+[fsdata/Makefile](failsafe/fsdata/Makefile) 默认使用 `gzip -9 -n -c`。要重现当前网页资源的压缩方式，准备 Python 3、Node.js 和以下工具。`HOSTCC` 需指向本机构建可用的主机编译器或包装脚本。
 
-1. **不能禁用 `CONFIG_USB`**：`failsafe`/gadget 轮询依赖 `dm_usb_gadget_handle_interrupts`，且 RNDIS 需要 `CONFIG_USB=y`、`CONFIG_DM_USB=y`、`CONFIG_DM_USB_GADGET=y`、`CONFIG_USB_GADGET=y`、`CONFIG_USB_GADGET_DWC2_OTG=y`、`CONFIG_USB_ETHER=y`、`CONFIG_USB_ETH_RNDIS=y`。
-2. **`rand()` 链接坑**：`net/mtk_httpd.c` 原来用 `rand()` 生成上传 ID，而 `CONFIG_CMD_RANDOM` 依赖 `CMD_MEMORY`、`LIB_RAND` 又受多项功能选择约束；裁剪后 syncconfig 会把它们丢掉，链接报 `undefined reference to rand`。源码已改为 `++upload_id_seq`，无需再打开随机库；`configs/zx297520v3_defconfig` 中也不要残留 `CONFIG_LIB_RAND=y`。
-3. **链接告警**：`arm-none-eabi-ld: warning: -z norelro ignored` 与 `CONFIG_OF_EMBED` 提示为原有/无害告警。若出现 `spifc_write_fifo defined but not used` 等未使用函数告警，应删除对应死代码。
-4. 改动 `fsdata/*.html/css/js` 后 `make` 会自动 gzip 并重编嵌入对象；不要保留已删除页面的旧 `.gz/.o` 残留（例如 `booting`）。
+```powershell
+python -m pip install minify-html==0.18.1 zopfli==0.4.3
+npm install --prefix .\build\web-tools --ignore-scripts --no-audit --no-fund terser@5.44.1
 
-## 页面离线预览
+$pack = (Resolve-Path .\tools\build\pack_recovery.py).Path.Replace('\','/')
+$terser = (Resolve-Path .\build\web-tools\node_modules\terser\bin\terser).Path.Replace('\','/')
+if (-not $env:HOSTCC) { throw 'Set HOSTCC for the host build' }
+$hc = $env:HOSTCC.Replace('\','/')
+Push-Location $tree
+try {
+    make -j4 CROSS_COMPILE=arm-none-eabi- "HOSTCC=$hc" "WEB_GZIP=python $pack --terser $terser"
+    if ($LASTEXITCODE -ne 0) { throw 'U-Boot build failed' }
+    Get-Item -LiteralPath .\u-boot.bin | Select-Object Name,Length
+    Get-FileHash -LiteralPath .\u-boot.bin -Algorithm SHA256
+} finally {
+    Pop-Location
+}
+```
 
-旧版恢复平台离线预览（`docs/recovery-ui-preview.html`）及生成脚本 `preview_recovery.py` 已随旧版数据清理；当前恢复平台页面源文件保留在 `failsafe/fsdata/`。
+[pack_recovery.py](../../tools/build/pack_recovery.py) 通过标准输出交付 gzip 字节。使用 Terser 时要保留 HTML 内联事件调用的 `$`、`backup` 和 `loadParts`。当前程序中六项 gzip 资源合计 **9,114 字节**。修改压缩参数时应在干净的工作副本中重新生成所有嵌入对象，避免旧对象混入。
+
+| 文件 | gzip 字节 |
+| --- | ---: |
+| `index.html` | 2,740 |
+| `main.js` | 2,929 |
+| `style.css` | 2,511 |
+| `flashing.html` | 403 |
+| `fail.html` | 311 |
+| `404.html` | 220 |
+
+## 验证清单
+
+1. 检查构建结果中的入口地址、重定位和镜像边界。对原位运行的版本，确认没有需要运行时处理的重定位。版本字符串与构建时间可能改变二进制摘要。
+2. 保留 `CONFIG_USB`、`CONFIG_DM_USB`、`CONFIG_DM_USB_GADGET`、`CONFIG_USB_GADGET`、`CONFIG_USB_GADGET_DWC2_OTG`、`CONFIG_USB_ETHER` 和 `CONFIG_USB_ETH_RNDIS`。缺少 USB gadget 轮询或 RNDIS 将无法使用网页。
+3. 做只读验证时，记录实际程序摘要，检查 RNDIS、版本、芯片、分区和 gzip 页面。核对整片导出大小及分区切片。把 RAM 启动、导出测试和实际写入结果分开记录。
+4. 重建成功不会自动替换 `tools/flash/u-boot-diag.bin`。发布时应核对加载器、程序和清单的一致性。历史过程见[启动链记录](../../docs/NOTES-启动链踩坑记录.md)。

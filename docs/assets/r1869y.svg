@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1120 208" width="1120" height="208" role="img" aria-labelledby="title desc">
+  <title id="title">R1869Y · v10</title>
+  <desc id="desc">ZX297520V3 · 8 MiB SPI NOR · Embedded Linux</desc>
+  <defs>
+    <linearGradient id="board" x2="1" y2=".32">
+      <stop stop-color="#11161b"/><stop offset="1" stop-color="#102427"/>
+    </linearGradient>
+    <linearGradient id="cap" x2=".85" y2="1">
+      <stop stop-color="#294447"/><stop offset="1" stop-color="#13262b"/>
+    </linearGradient>
+    <pattern id="dots" width="32" height="16" patternUnits="userSpaceOnUse">
+      <path stroke="#7bd6ba" stroke-opacity=".27" stroke-width="2" d="M0 0h1m14 8h2M31 16h1"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop stop-color="#fff" stop-opacity="0"/><stop offset=".4" stop-color="#fff"/>
+    </linearGradient>
+    <mask id="fader"><path fill="url(#fade)" d="M552 0h568v208H552z"/></mask>
+    <path id="wire" d="M-64-58h-51l-34 34h-85m170-22h-46l-40 40h-40m126-28h-36l-63 63h-124m223-48h-24l-63 63h-35l-31 31h-58m211-74h-20l-54 54v58l-38 38m112-123h-32l-26 26v28m58-42h-24l-16 16v52l-56 56"/>
+    <g id="pins" stroke-linejoin="round">
+      <path d="M-60 78H60" stroke="#517675" stroke-width="24" stroke-dasharray="7 5"/>
+      <path d="M-60 85H60" stroke="#97cbc0" stroke-width="10" stroke-dasharray="7 5"/>
+      <path d="M-60 79H60" stroke="#233e40" stroke-width="3" stroke-dasharray="7 5"/>
+    </g>
+    <g id="chip">
+      <path d="M-68-68H68V68H-68Z" stroke="#0a151a" stroke-width="10" stroke-linejoin="round"/>
+      <path d="M-68-68H68V68H-68Z" stroke-linejoin="round"/>
+    </g>
+  </defs>
+  <rect width="1120" height="208" fill="url(#board)" rx="10"/>
+  <g mask="url(#fader)">
+    <path fill="url(#dots)" d="M552 0h568v208H552z"/>
+    <g transform="matrix(.92 .46 -.92 .46 851 119)" fill="none" stroke="#38615f" stroke-width="2">
+      <use xlink:href="#wire"/><use xlink:href="#wire" transform="rotate(90)"/>
+      <use xlink:href="#wire" transform="rotate(180)"/><use xlink:href="#wire" transform="rotate(270)"/>
+      <g fill="#102427" stroke="#609789" stroke-width="3">
+        <circle cx="-190" cy="-6" r="6"/><circle cx="-122" cy="100" r="6"/>
+        <circle cx="83" cy="-157" r="6"/><circle cx="190" cy="6" r="6"/>
+        <circle cx="122" cy="-100" r="6"/><circle cx="-157" cy="-83" r="6"/>
+      </g>
+      <g stroke="#55dcaf" stroke-width="2.5">
+        <path d="M-64 18h-24l-63 63h-35l-31 31h-58M64-34h36l63-63h124M-84-18h-16l-63 63h-34"/>
+        <circle cx="-197" cy="45" r="5" fill="#132223"/>
+      </g>
+      <use xlink:href="#pins"/><use xlink:href="#pins" transform="rotate(90)"/>
+      <use xlink:href="#pins" transform="rotate(180)"/><use xlink:href="#pins" transform="rotate(270)"/>
+    </g>
+  </g>
+  <g transform="matrix(.92 .46 -.92 .46 851 89)">
+    <use xlink:href="#chip" y="0" transform="translate(27 27)" fill="#102326" stroke="#33565a" stroke-width="4"/>
+    <path d="M-71 69l27 27H96V-44L69-71Z" fill="#0c191e"/>
+    <path d="M69-71l27 27V96L69 69Z" fill="#1c3839"/>
+    <path d="M-56 83H83V-56" fill="none" stroke="#59dfb4" stroke-width="3"/>
+    <use xlink:href="#chip" fill="url(#cap)" stroke="#80adab" stroke-width="3"/>
+    <rect x="-58" y="-58" width="116" height="116" fill="none" stroke="#47756f" rx="3"/>
+    <circle cx="-48" cy="48" r="3.4" fill="#a9d2c7"/>
+    <g transform="translate(-30 -26) scale(1.9)">
+      <path fill="#5de2b6" d="M0 0h26l6 6v22H0z"/>
+      <path d="m6 8 6 6-6 6m9-1h10" stroke="#0a2221" stroke-width="2.5" fill="none"/>
+    </g>
+  </g>
+  <g transform="translate(55 52)" fill="#f4f8f8" fill-rule="evenodd">
+    <path d="M0 0h42l11 11v22l-10 10 14 24H40L27 44H15v23H0zm15 13v18h19l4-4V17l-4-4z"/>
+    <path d="M65 13 84 0h13v67H82V18l-17 11z"/>
+    <path id="eight" d="M119 0h34l10 10v15l-7 7 8 8v17l-10 10h-36l-10-10V40l8-8-7-7V10zm8 12-3 3v9l3 3h18l3-3v-9l-3-3zm-1 27-3 3v10l3 3h20l3-3V42l-3-3z" transform="translate(6)"/>
+    <path id="six" d="M193 0h39v13h-32l-5 5v7h30l11 11v20l-11 11h-34l-11-11V13zm2 37v13l4 4h18l4-4v-9l-4-4z"/>
+    <use xlink:href="#six" transform="rotate(180 241 33.5)"/>
+    <path d="M307 0h17l15 26 15-26h17l-25 41v26h-15V41z"/>
+    <rect x="389" y="0" width="76" height="36" rx="7" fill="#60e2b7"/>
+    <text x="427" y="26" font-family="Consolas,monospace" text-anchor="middle" font-size="24" font-weight="bold" fill="#0d2523">v10</text>
+    <g font-family="Consolas,monospace" font-weight="bold" font-size="22" letter-spacing="1">
+      <text y="107" fill="#9ed2c6">ZX297520V3</text>
+      <text x="184" y="107" fill="#c2d1d4">8 MiB SPI NOR</text>
+      <text x="414" y="107" fill="#c2d1d4">LINUX</text>
+    </g>
+    <path d="M161 90v18m230-18v18" stroke="#456164" stroke-width="2"/>
+  </g>
+</svg>

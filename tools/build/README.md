@@ -1,106 +1,135 @@
-# 构建说明（tools/build）
+# 构建 R1869Y v10 固件
 
-本目录是 v10 固件的可复现构建脚本。项目采用精简分层布局（产物统一在 `release/`，备份/保留记录统一在 `backup/`）：
+[项目首页](../../README.md) · [插件开发](../../docs/XIL-PACKAGE-FORMAT.md) · [恢复平台开发](../../src/recovery/README.md) · [刷机与回滚](../flash/README.md)
 
-```
-R1869Y/
-├─ backup/             原厂备份与保留记录（只读；recovery-p2/、stock-uboot-re/）
-├─ src/                全部源码
-│  ├─ *.c / puff.h     固件 C 源码（init_v3.c / plugin-mgr.c / webd.c / ...）
-│  ├─ web/             Web 控制台前端源码
-│  ├─ plugins/         插件源码（wifi/ web/ ssh/ adb/，小写 ID）
-│  └─ recovery/        恢复平台（Web Failsafe）源码快照
-├─ resources/          构建输入与第三方资源（vendor/prebuilt/inputs/overlay/sqfs-ng）
-├─ tools/              build/（本目录）与 flash/ 刷机工具、xil_pack.py
-├─ release/            全部发布产物（packages/*.xil + v10 镜像与 checksums.txt）
-├─ docs/               文档与报告
-└─ build/              构建中间产物（已 gitignore：out/、work/，重新生成）
-```
+本指南从仓库内的基准镜像、预编译程序和源码组装 8 MiB 整片。它保留原厂 U-Boot 和部分原厂二进制。恢复平台单独构建。**刷入 v10 后，原有 4G 功能将无法使用。**
 
-`backup/` 和 `firmware/` 不会被脚本修改；所有脚本输出写入 `build/`，确认后再复制 `build/out/v10/*` 到 `release/v10/`。
+以下命令均在仓库根目录的 Windows PowerShell 中执行。构建会直接更新 `release/` 下的同名文件。若要保留发行副本，请在单独的工作副本中执行。
 
-## 脚本与资源
+## 选择构建任务
 
-- `pack_web.py`：把 `src/web/` 源文件压缩为 `resources/prebuilt/plugin-web.zip`（ZIP 注释带源码 SHA-256 指纹）。需要 Python `minify-html` + Node/Terser；`--terser` 指定 Terser CLI 路径。
-- `make_plugin_packages.py`：把 `src/plugins/{wifi,ssh,adb,frpc}/` 与 `src/plugins/web/ + resources/prebuilt/webd` 打包到 `release/packages/{wifi,ssh,adb,frpc,web}.xil` 和 `checksums.txt`（默认 raw DEFLATE；`frpc.xil` 为可选独立插件，不进入默认固件）。**版本号读取各插件 `PLUGIN.CFG` 的 `version=`**，插件每次修改必须递增（见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节）。
-- `make_rootfs_v3.py`：构建干净 SquashFS rootfs（`build/out/mtd4_rootfs_clean_576k.bin`，576K/18 块 = 589,824 B；当前 SquashFS bytes_used 577,536 B / 564.0 KiB）。从 `src/` 编译（设置 `ZIG` 时）或使用 `resources/prebuilt/` 的 `init_v3`/`plugin-mgr`/`webd`/`frpc`；从 `resources/overlay/` 写入启动脚本；从 `resources/vendor/` 写入原厂 busybox/固件/库；从 `src/web/`（经 `resources/prebuilt/plugin-web.zip`）写入 `/usr/share/web`；从 `src/plugins/web/ + webd` 打包 `/usr/share/packages/web.xil` 种子。
-- `build_v10_images.py`：生成 v10 最终布局（mtd4 rootfs 576K/18 块 @0x408000、mtd5 userdata 3488K/109 块 @0x498000，6 个分区连续占满 8MiB）。基准输入在 `resources/inputs/v9_base/`（mtd0 v9 表与原始 0x5A 版、mtd1/mtd2/mtd3）；修补 mtd0 表的 rootfs 条目 0x0A0000→0x090000、userdata 条目 0x4A8000/0x358000→0x498000/0x368000；调用 `make_userdata_jffs2.py` 生成预置 4 个默认插件包 + `wifi.cfg` 的 userdata 默认 JFFS2（**不包含可选新插件 frpc；未明确要求的新插件不得写入默认固件**）。输出 `release/v10/`（rootfs 中间文件在 `build/out/`）。
-- `make_userdata_jffs2.py`：构建默认 userdata JFFS2 镜像（`mtd5_userdata_default_3488k.bin`，3,571,712 B；输入 `release/packages/*.xil` + `src/plugins/wifi/default.cfg`；自校验节点/数据/名字 CRC 与文件重建）。
-- `preview_web.py`：生成 [Web 控制台离线预览](../../docs/plugin-web-preview.html)（`10.11.11.1`、端口 80、mock 5 个本地插件（4 个默认 + 可选 frpc 示例）/包目录树/上传/重载/插件配置 GET+POST/文件管理/文件夹大小/目录占用/双环图/插件扩展/闪存分区表，无外链）。
-- `build_plugins_v3.py`：兼容用的旧版插件 staging 生成器（输出 `build/out/plugins/`，不是发布路径；正式打包用 `make_plugin_packages.py`）。
-- `gen_hostkey.py` / `jffs2_scan.py` / `pack_recovery.py`：辅助脚本。
-- `resources/`：`vendor/` 原厂 busybox/uClibc/AIC 固件/库；`prebuilt/` 预编译二进制（`init_v3`、`plugin-mgr` 108,560 B MD5 `1e1985a3c979271c4375442c4866e645`、`webd` 96,824 B MD5 `65c6713295291f84b65a3da4cebf1bb9`、`plugin-web.zip` 29,186 B MD5 `71a7b25771df3f1f8204653026e6b8ca`、`wifi-manage-v3` 98,568 B MD5 `f9ecd1df0b492d5f1677a067c8bb3cff`、`frpc` 112,668 B MD5 `18fb046e92fde276c801776b3daa05ed`、dropbear/hostkey 等）；`inputs/v9_base/` 重建基准；`overlay/` rootfs 覆盖文件；`sqfs-ng/` gensquashfs/rdsquashfs。
-- `src/`：`init_v3.c`、`plugin-mgr.c`、`webd.c`（含 `GET /api/panel/<id>.js`）、`puff.c/puff.h`、`wifi-manage-v3.c`、`adb_libnvram_stub.c`、`swapon.c`、`mtdflash.c`；`src/frpc/` 为可选 FRPC 插件的 C 源码（`frpc.c`/`frpc_crypto.c`/`frpc_yamux.c`/`frpc.h`）。
-- `src/web/`：新版深色“插件控制台”源文件（`index.html` / `style.css` / `app.js`）：插件管理/系统监控/文件管理三页、通用页面槽位与 `panel.js` 扩展加载器、动态插件设置（`ui.html` iframe srcdoc，高度 `min(66vh,500px)`）、文件管理、双环图与闪存分区表等。
-- `src/plugins/`：`wifi/`（`PLUGIN.CFG`、`run.sh`、`default.cfg`、`panel.js`、`ui.html`、`wifi-manage`、`wpa_supplicant`、`LIB/`）；`web/`（`PLUGIN.CFG` health_port=80、`run.sh`）；`ssh/`（dropbear 与 hostkey、`run.sh`）；`adb/`（`adbd`、`LIB/` 内存版 `libnvram.so`、`run.sh` 日志包装器）；`frpc/`（可选独立插件：`PLUGIN.CFG`、`run.sh`、`default.cfg`、`ui.html`、`panel.js`、`frpc`；不纳入默认固件）。
-- `src/recovery/`：恢复平台 U-Boot 改动源码快照与构建说明（当前 P2 默认：`common/mini_malloc.c`、`common/silent_console.c` 等；默认恢复平台 `tools/flash/u-boot-diag.bin` 117,608 B，MD5 `fb153c6692bbaf03e48c48d8971d0289`；记录在 `backup/recovery-p2/`）。
+| 变更 | 需要做什么 |
+| --- | --- |
+| 只看网页效果 | 运行 [preview_web.py](preview_web.py)，本地打开[离线预览](../../docs/plugin-web-preview.html) |
+| 修改控制台前端 | [重打网页包](#更新控制台)。写入固件时继续执行完整构建 |
+| 修改插件 | 更新对应 `PLUGIN.CFG` 版本并重新打包。预装插件变更还要重新生成镜像 |
+| 修改 `init_v3`、`plugin-mgr` 或 `webd` | 准备 Zig，再执行[完整构建](#完整构建) |
+| 修改恢复平台 | 按[恢复平台开发指南](../../src/recovery/README.md)处理，与 Linux 镜像分开构建 |
 
-## 环境要求
+## 构建环境
 
-- Python 3（`tools/xil_pack.py` 仅标准库）
-- Windows 下用 `C:\Program Files\Git\usr\bin\openssl.exe` 或环境变量 `OPENSSL`
-- 重编 C：设置 `ZIG` 指向 `zig.exe`（`-target arm-linux-musleabi`）；不设则使用 `resources/prebuilt/`
-- 重新打包 UI：`minify-html==0.18.1` + Terser（`node` 可用）
+- **基础环境**需要 Python 3 和 OpenSSL。Windows 版 [SquashFS 工具](../../resources/sqfs-ng/bin/)及[基准输入](../../resources/inputs/v9_base/)已随仓库提供。脚本在 `OPENSSL` 环境变量、Git for Windows 的 `usr/bin/openssl.exe` 及 `PATH` 中查找 OpenSSL。
+- **重编 C 程序**需要 Zig。`make_rootfs_v3.py` 优先使用 `ZIG` 指定的可执行文件路径，未设置时在 `PATH` 查找 `zig`。找到可用路径时会改写 `resources/prebuilt/` 中的三个程序，否则使用已有文件。留意输出中的 `ZIG not found`，以免误用旧程序。
+- **重打网页包**需要 Python 的 `minify-html` 和 Node.js、Terser。未改变网页且已有匹配的 ZIP 时，读取网页资源仅需 Python 标准库。
 
-## 插件版本与包规范
-
-- **版本规则（强制）**：插件版本不得长期停留在 `v1`；每次修改插件（源码/脚本/界面/配置模板/清单/二进制）都必须在 `src/plugins/<id>/PLUGIN.CFG` 提升 `version=`，并重新打包与重建镜像；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md) 第 4 节。当前默认版本：`wifi v4`、`web v9`、`adb v2`、`ssh v1`；可选独立插件 `frpc v1`（不在默认固件）。
-- 格式：128 字节头（`XIL1869Y`、flags bit0=raw DEFLATE、未压缩/存储 payload 大小、双 SHA-256）+ UTF-8 清单（`system=R1869Y`、`cfg=1`/`cfg_default=...`）+ payload；详见 [docs/XIL-PACKAGE-FORMAT.md](../../docs/XIL-PACKAGE-FORMAT.md)。
-- 存放：仅本地 `/mnt/userdata/plugins/<名字>.xil` + 同名 `.cfg`；旧本地目录 `/mnt/userdata/srv/plugins/<ID>/` 与 `/mnt/userdata/srv/packages` 已移除；**已取消 U 盘 mass_storage**，`plugin-mgr` 不再扫描 U 盘。
-- 加载：解包到 `/tmp/plugins/<ID>/` 并快照 `.cfg`；设置 `PLUGIN_DIR`/`PLUGIN_CFG`/`PLUGIN_CFG_DISK`、`PLUGIN_CACHE`/`PLUGIN_TMPDIR`/`TMPDIR`/`TMP`/`TEMP`=`/mnt/userdata/cache/<ID>`；`cfg=1` 缺失时自动生成默认 `.cfg` 写入 `/mnt/userdata/plugins/<名字>.cfg`；每插件 cache 配额 128 KiB，约每 1 秒检查，超限按 mtime 删最旧文件，卸载/移除时删除 cache 目录。
-- 配置与更新：Web `GET/POST /api/config?id=` 或 `ctl GETCFG/SETCFG` 读写 `/mnt/userdata/plugins/<id>.cfg`（≤8 KiB），保存只置 `has_update`；`ctl reload <ID>` 或 Web 重载/保存并重载才重新加载并重启（5 秒试用/健康检查失败回滚）；Web 上传已运行插件返回 `pending=true`。
-- 插件设置/扩展：包内 `ui.html` → 面板显示“插件设置”并加载自带界面（`/api/plugin/<id>/...` 代理到 `/tmp/run/plugin-<id>.sock`）；根目录 `panel.js` → 面板经 `/api/panel/<id>.js` 读取暂存脚本并传入通用 API（`api.mount` 挂载槽位/任意 CSS 选择器、`api.style`、`api.on`、`api.openSettings`、`api.onCleanup`；插件停止/重载/移除自动清理）。面板不包含插件专属逻辑。
-- WiFi 插件：`wifi-manage` 启动时对 `/dev/wifi_device` 执行 `ioctl(fd, 1UL, 0)` 创建 `wlan0`/`wlan0-vxd`；清单 `cfg=1`/`cfg_default=default.cfg`；配置有效时启动 `wpa_supplicant -Dnl80211`；默认 `ip_mode=dhcp` 启动 `udhcpc`，`ip_mode=static` 首次关联后用 AF_PACKET ARP Probe 探测静态 IP 冲突，无冲突配置静态 IP/掩码/网关/DNS，冲突且 `conflict_fallback=1`（默认）本次运行回退 DHCP，`conflict_fallback=0` 强制静态；未配置时以无 network 的扫描配置保持 `wpa_supplicant` 运行供扫描；内置 UNIX socket 服务提供 `ui.html`、`/api/scan`（ATTACH 等待扫描完成、双遍合并、90 秒缓存）与 `/api/status`（wpa STATUS/SIGNAL_POLL、接口 IP/掩码/网关、进程状态、`/proc/net/dev` 的 `rx_bytes/tx_bytes/rx_packets/tx_packets`、`ip_mode/ip_source/static_*/conflict_fallback/static_conflict/static_fallback_active/mac`），`panel.js` 以 2.5 秒轮询在右上角显示图标并在悬浮卡片展示连接信息、地址来源、MAC 地址与实时/累计流量；WiFi 日志合并到 `/tmp/log/plugin-wifi.log`。
-- FRPC 插件（可选，不纳入默认固件）：C 轻量实现（`src/frpc/`），兼容 frp v0.61–v0.72 默认 wire protocol v1；仅 TCP 代理（最多 8 映射），支持 `tcp_mux=1/0`（内置极小 yamux 客户端）、控制通道 AES-128-CFB、自动重连、`frpc --check`；明文传输（不支持 TLS/use_encryption/use_compression/UDP/HTTP/HTTPS/STCP，frps 需保持 `transport.tls.force=false` 且 `tcp_mux` 一致）；`ui.html` Web 表单 + `panel.js` 状态图标/悬浮卡片 + `/api/status`；包 `release/packages/frpc.xil` 72,958 B MD5 `eab421f9…`。
-- ADB 插件：`run.sh` 包装 `adbd` 并记录启动/`/dev/android_adb`/USB gadget 状态/停止到 `/tmp/log/plugin-adb.log`，`/tmp/adb.log` 软链到该日志；`LIB/libnvram.so` 为 `src/adb_libnvram_stub.c` 编译的内存版属性桩（2,156 B）。
-
-## 插件控制台与 WEB 端口
-
-- 设备地址 `http://10.11.11.1/`（webd 默认 `-p 80`；`src/plugins/web/run.sh` 传 `-p 80`，`health_port=80`）；PC RNDIS 静态 `10.11.11.100/24`。
-- 网页资源打包：`python .\tools\build\pack_web.py --terser <terser bin>`，随后 `python .\tools\build\preview_web.py`。当前 `resources/prebuilt/plugin-web.zip` 为 29,186 B（MD5 `71a7b25771df3f1f8204653026e6b8ca`），解压共 78,985 B（app.js 50,475 B `d46e52f3…`、index.html 6,458 B `459414c2…`、style.css 22,052 B `7d76d238…`）。
-- 更新现有设备：解压 `plugin-web.zip` 三文件到 `/mnt/userdata/srv/web/`；`web` 插件使用 `/mnt/userdata/plugins/web.xil`（替换后 `plugin-mgr ctl reload web`）。
-
-## 构建命令（v10）
+可用以下命令查看工具位置。需要指定版本时，将 `ZIG` 或 `OPENSSL` 设为可执行文件的完整路径。
 
 ```powershell
-cd C:\Users\Luminous\Desktop\R1869Y
-$env:PYTHONPATH="<pydeps>"   # 提供 minify_html
-python .\tools\build\pack_web.py --terser <terser bin>
-python .\tools\build\make_plugin_packages.py
-python .\tools\build\make_rootfs_v3.py        # 设置 ZIG 会重编 init_v3/plugin-mgr/webd
-python .\tools\build\build_v10_images.py
-python .\tools\build\preview_web.py
-# 可选独立插件 frpc（不进入默认固件；需设置 ZIG）：
-& $env:ZIG cc -target arm-linux-musleabi -mcpu=generic+v7a -Os -static -s -pthread -o .\resources\prebuilt\frpc .\src\frpc\frpc.c .\src\frpc\frpc_crypto.c .\src\frpc\frpc_yamux.c
-Copy-Item .\resources\prebuilt\frpc .\src\plugins\frpc\frpc -Force
-# 核对后手工复制 build\out\v10\* 到 release\v10\
+python --version
+Get-Command -Name zig,openssl -ErrorAction SilentlyContinue
+Test-Path -LiteralPath .\resources\sqfs-ng\bin\gensquashfs.exe
 ```
 
-输出（`release/v10/`，`make_rootfs_v3.py` 中间文件在 `build/out/mtd4_rootfs_clean_576k.bin`）：
-- `mtd0_v10_table.bin`（0x58 USB 启动窗口 + rootfs 576K + userdata 0x498000/3488K，MD5 `c3df06b2beea016dbe16bb054c52b9c4`）
-- `mtd0_v10_table_orig.bin`（恢复文件 0x5A 版，MD5 `56dccfb257e8c2dbaa1c8e0f5c646f2c`）
-- `mtd1_nvrofs_squashfs_32k.bin`（`afbe59981c2c9e075695c0f8d27837b3`）
-- `mtd2_uboot_stock_160k.bin`（`8edf4b305ae84497e3011dc47b4bf257`）
-- `mtd3_imagefs_merged_3904k.bin`（`b338e268ddb75f8999dcabf4483a8056`）
-- `mtd4_rootfs_clean_576k.bin`（576K / 18 块 / 589,824 B；SquashFS 577,536 B / 564.0 KiB / 97.9%；当前 MD5 `9490b0e43e1aadfe74a2993e90544eba`）
-- `mtd5_userdata_default_3488k.bin`（3488K / 109 块 / 3,571,712 B；JFFS2 预置 4 个默认插件包（web v9）+ `wifi.cfg`；当前 MD5 `0da0beb1a6fd960f2f24e085f91a4257`）
-- `flash_v10_full_8MiB.bin`（当前 MD5 `7299a92effe4eed46958f919d3d114ae`，mtd4 576K @0x408000 + mtd5 3488K/109 块 @0x498000 连续占满 8MiB）、`checksums.txt`
+## 完整构建
 
-`make_rootfs_v3.py` 每次运行会改变 `/etc/shadow` salt 从而改变 rootfs md5（默认密码 `r1869y`）；当前发布副本在 `release/v10/`。
+先完成需要的[网页打包](#更新控制台)和[可选 FRPC 编译](#可选-frpc-编译)。普通构建使用仓库内已有的 Web 资源及插件程序。
 
-## 分区布局（v10 最终布局：6 个分区连续占满 8MiB）
+```powershell
+python .\tools\build\make_rootfs_v3.py
+if ($LASTEXITCODE -ne 0) { throw 'rootfs build failed' }
 
-| MTD | 名称 | 起始 | 大小 | 块数 |
-|---|---|---|---:|---:|
-| mtd0 | zloader | 0x000000 | 32K | 1 |
-| mtd1 | nvrofs | 0x008000 | 32K | 1 |
-| mtd2 | uboot | 0x010000 | 160K | 5 |
-| mtd3 | imagefs | 0x038000 | 3904K | 122 |
-| mtd4 | rootfs | 0x408000 | 576K | 18 |
-| mtd5 | userdata | 0x498000 | 3488K | 109 |
+python .\tools\build\make_plugin_packages.py
+if ($LASTEXITCODE -ne 0) { throw 'plugin build failed' }
 
-`resources/overlay/etc/udhcpd.conf`：网段 `10.11.11.0/24`，池 `10.11.11.100~200`，不提供 router/DNS。恢复平台 `/flash_chunk` 有 mode/地址/长度幂等缓存，连续刷同尺寸 rootfs 需使用 `tools/flash/flash_rootfs_chunk.py`。
+python .\tools\build\build_v10_images.py
+if ($LASTEXITCODE -ne 0) { throw 'image build failed' }
+```
 
-- Web 认证与热重载：`webd` 使用自包含 SHA-256 + 加盐密码文件 `/mnt/userdata/srv/.web.auth` + 12 小时无状态 Cookie（`/api/session`/`/api/login`/`/api/logout`/`/api/password`）；`web` 的 reload/restart 先回响应再延迟 350ms 触发插件重载，前端遮罩轮询 `/api/health` 并自动刷新。
-- 插件内存优先读 `/proc/<pid>/smaps` 的 PSS（回退 RSS），`/api/list` 含 `mem_mode` 字段。
-- `resources/overlay/etc/init.d/boot` 用 `/mnt/userdata/srv/.web_seeded` 存储 rootfs Web 种子 MD5，仅刷 rootfs 时自动更新 `srv/web` 与 `web.xil` 而保留其他 userdata。
+1. [make_rootfs_v3.py](make_rootfs_v3.py) 准备 `init_v3`、`plugin-mgr`、`webd`，把网页和同版 `web.xil` 放进只读根文件系统，再生成 `build/out/mtd4_rootfs_clean_576k.bin`。交叉编译目标为 `arm-linux-musleabi`，使用 `generic+v7a`。
+2. [make_plugin_packages.py](make_plugin_packages.py) 用最新的 `resources/prebuilt/webd` 和 [Web 插件目录](../../src/plugins/web/) 组装 `web.xil`，同时打包其余插件，直接输出到 [release/packages/](../../release/packages/)。此步放在 rootfs 之后，避免把旧的 Web 服务装进 userdata。
+3. [build_v10_images.py](build_v10_images.py) 读取 rootfs 和基准镜像，更新 mtd0 分区表，并调用 [make_userdata_jffs2.py](make_userdata_jffs2.py) 生成与校验预置的 JFFS2。分区、整片和校验清单都直接写入 [release/v10/](../../release/v10/)。
+
+构建 rootfs 时会为 `/etc/shadow` 生成随机盐，因此重复构建的 rootfs 和整片摘要可能不同。脚本末尾会输出所用的系统密码，分享日志前请移除该行。
+
+### 核对产物
+
+```powershell
+python .\tools\xil_pack.py list .\release\packages
+$seed = (Get-FileHash -LiteralPath .\build\work\web.xil -Algorithm SHA256).Hash
+$pkg = (Get-FileHash -LiteralPath .\release\packages\web.xil -Algorithm SHA256).Hash
+if ($seed -ne $pkg) { throw 'web.xil mismatch' }
+Get-FileHash -LiteralPath .\release\v10\flash_v10_full_8MiB.bin -Algorithm SHA256
+```
+
+- 对照[插件清单](../../release/packages/checksums.txt)和[固件清单](../../release/v10/checksums.txt)，逐项检查本次生成的文件。整片必须是 8,388,608 字节。`mtd0_v10_table_orig.bin` 是关闭 USB 启动窗口用的替代文件，不应再拼到整片末尾。
+- 当前发行版 rootfs 的 SquashFS 文件占 564 KiB，分区为 576 KiB，余量 12 KiB。镜像尾部以 `0xff` 补齐。脚本拒绝超过分区容量的输出。
+- 默认用户分区内应只有四个预装包和 `wifi.cfg` 这五项初始插件文件。`frpc.xil` 作为独立包提供。新增插件默认单独发布。
+- 发布前检查分发内容和 Git 历史。原机备份、SSH 主机密钥和设备配置需要单独处理。当前 SSH 插件从自身目录装入主机密钥，核查时也要检查打包后的内容。
+
+## 更新控制台
+
+静态页面和后端服务分开交付。修改 [src/web/](../../src/web/) 的 HTML、CSS 或 JS 后执行以下命令。工具安装在本地构建目录，不需要全局安装 Terser。
+
+```powershell
+python -m pip install minify-html==0.18.1
+npm install --prefix .\build\web-tools --ignore-scripts --no-audit --no-fund terser@5.44.1
+python .\tools\build\pack_web.py --terser .\build\web-tools\node_modules\terser\bin\terser
+python .\tools\build\preview_web.py
+```
+
+[pack_web.py](pack_web.py) 将 `index.html`、`style.css`、`app.js` 放在 [plugin-web.zip](../../resources/prebuilt/plugin-web.zip) 根目录。当前版本 ZIP 为 29,186 字节，解压后合计 78,985 字节。ZIP 注释保存源文件指纹。指纹或文件列表不匹配时，构建会改用未压缩的网页源码，可能导致 rootfs 超限。
+
+- **只更新页面**时，备份设备的 `/mnt/userdata/srv/web/`，解压 ZIP 后将三个文件直接放入此目录，刷新浏览器。避免多套一层文件夹。
+- **更新服务端**时，使用同版本的 `web.xil`，从插件管理页上传后重载。`webd` 默认监听 80 端口。更新服务端不会单独替换静态页。
+- **随固件分发**时，系统内置资源分别放在 `/usr/share/web/` 和 `/usr/share/packages/web.xil`。[启动脚本](../../resources/overlay/etc/init.d/boot) 根据内容计算标记。`/mnt/userdata/srv/.web_seeded` 缺失或变化时，覆盖用户分区内同名网页文件和 Web 包。其他用户配置保留。
+
+[preview_web.py](preview_web.py) 直接读取网页源码，注入模拟数据。它适合检查交互，不能替代压缩包、设备接口和实机验证。
+
+## 可选 FRPC 编译
+
+仅在修改 [FRPC 源码](../../src/frpc/) 时需要这一步。先准备 Zig，按[版本规则](../../docs/XIL-PACKAGE-FORMAT.md#版本与发布)更新插件版本。完成后再运行打包脚本。
+
+```powershell
+$zigPath = $env:ZIG
+if (-not $zigPath) { $zigPath = (Get-Command zig -ErrorAction Stop).Source }
+& $zigPath cc -target arm-linux-musleabi -mcpu=generic+v7a -Os -static -s -pthread `
+  -o .\resources\prebuilt\frpc .\src\frpc\frpc.c .\src\frpc\frpc_crypto.c .\src\frpc\frpc_yamux.c
+if ($LASTEXITCODE -ne 0) { throw 'FRPC build failed' }
+Copy-Item -LiteralPath .\resources\prebuilt\frpc -Destination .\src\plugins\frpc\frpc -Force
+```
+
+用 `Get-FileHash -LiteralPath .\src\plugins\frpc\frpc -Algorithm SHA256` 计算新程序的摘要，将其填入 `src/plugins/frpc/PLUGIN.CFG` 的 `sha256=frpc:…`。只发布独立插件时，运行 `python .\tools\build\make_plugin_packages.py` 即可。脚本会同时刷新五个包和清单。FRPC 不在 `make_userdata_jffs2.py` 的默认 `PLUGIN_IDS` 中。
+
+## 分区布局
+
+v10 最终布局使用 32 KiB 擦除块，六个分区连续占满 256 块。表中的偏移以闪存起点为基准。
+
+| 分区 | 起始偏移 | KiB / 块数 | 内容 |
+| --- | --- | ---: | --- |
+| mtd0 | 0x000000 | 32 / 1 | zloader 与分区表 |
+| mtd1 | 0x008000 | 32 / 1 | nvrofs，只读 SquashFS |
+| mtd2 | 0x010000 | 160 / 5 | 原厂 U-Boot |
+| mtd3 | 0x038000 | 3,904 / 122 | imagefs，合并后的 JFFS2 |
+| mtd4 | 0x408000 | 576 / 18 | rootfs，只读 SquashFS |
+| mtd5 | 0x498000 | 3,488 / 109 | userdata，可写 JFFS2 |
+
+mtd0 的 `0x58` 与 `0x5A` 变体使用相同的分区布局。v10 最终版把原有的 64 KiB 间隙并入 userdata。按项目记录，mtd3 的 imagefs 占用约 98.9%，仅剩约 1.3 个擦除块，继续缩小会挤占 JFFS2 垃圾回收空间。旧布局及分区调整记录见[启动链笔记](../../docs/NOTES-启动链踩坑记录.md)。
+
+根文件系统必须预建 `/mnt/nvrofs`、`/mnt/imagefs`、`/mnt/userdata` 挂载点，保留 `/etc_rw`、`/var`、`/cache` 指向用户分区的符号链接。内核初始化依赖可写的 `/etc_rw/psnv`。
+
+## 工程索引
+
+| 位置 | 用途 |
+| --- | --- |
+| [src/](../../src/) | 启动程序、插件管理器、Web 服务、Wi-Fi、ADB 适配和解压代码 |
+| [src/plugins/](../../src/plugins/) | 各插件的入口、清单、依赖和自带页面 |
+| [src/recovery/](../../src/recovery/) | 恢复平台改动快照，独立于 Linux 镜像 |
+| [resources/inputs/v9_base/](../../resources/inputs/v9_base/) | 两个 zloader 基准、mtd1、mtd2、mtd3 |
+| [resources/vendor/](../../resources/vendor/) | 原厂程序、固件和库 |
+| [resources/prebuilt/](../../resources/prebuilt/) | 预编译程序和匹配网页源码的 ZIP |
+| [resources/overlay/](../../resources/overlay/) | 系统配置、启动脚本、RNDIS 和 DHCP 设置 |
+| [tools/flash/](../flash/) | USB 加载器、恢复程序及设备操作脚本 |
+| `build/work/`、`build/out/` | 构建时生成的中间文件，Git 忽略 |
+| [release/](../../release/) | 分区、整片、插件包与校验清单 |
+
+[资源布局报告](../../docs/resource-layout-report.html)、[插件实测报告](../../docs/v10-plugin-report.html)和[原厂 U-Boot 分析](../../docs/stock-uboot-reverse-report.html)可下载后离线查看。报告保留当时的布局与版本，判断当前发行文件请查对应清单。
