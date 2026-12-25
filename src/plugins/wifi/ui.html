@@ -93,6 +93,11 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
   </select>
   <label for="hidden">隐藏 SSID</label>
   <input id="hidden" type="checkbox">
+  <label for="mac">MAC 地址</label>
+  <div class="fld">
+    <input id="mac" type="text" maxlength="17" placeholder="留空使用自动固定的本机 MAC" autocomplete="off" spellcheck="false">
+    <p class="subhint">连接路由器时使用的固定 MAC（XX:XX:XX:XX:XX:XX）。留空会首次生成并保存一个本地管理地址；修改后需保存并重载生效。</p>
+  </div>
   <label for="ipMode">IP 获取方式</label>
   <select id="ipMode">
     <option value="dhcp">自动获取 (DHCP)</option>
@@ -121,7 +126,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
 (function(){
   'use strict'
   var $=function(id){return document.getElementById(id)}
-  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),meta=$('meta'),msg=$('msg'),cur=$('cur')
+  var ssid=$('ssid'),pwd=$('pwd'),km=$('km'),hidden=$('hidden'),mac=$('mac'),meta=$('meta'),msg=$('msg'),cur=$('cur')
   var ipMode=$('ipMode'),ip=$('ip'),netmask=$('netmask'),gateway=$('gateway'),dns=$('dns'),conflictFallback=$('conflictFallback')
   var scanBtn=$('scanBtn'),scanTxt=$('scanTxt'),scanStat=$('scanStat'),scanList=$('scanList'),scanHint=$('scanHint')
   var saveBtn=$('saveBtn'),saveReloadBtn=$('saveReloadBtn')
@@ -193,6 +198,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
       var k=(c.key_mgmt||'WPA-PSK').toUpperCase().split(/\s+/).sort().join(' ')
       km.value=['WPA-PSK','SAE','WPA-PSK SAE','NONE'].includes(k)?k:(pwd.value?'WPA-PSK':'NONE')
       hidden.checked=['1','true','yes','on'].includes(String(c.hidden||'0').toLowerCase())
+      var cm=String(c.mac||'').trim()
+      mac.value=/^auto$/i.test(cm)?'':cm.toUpperCase()
       var im=String(c.ip_mode||'dhcp').toLowerCase()
       ipMode.value=(im==='static'||im==='fixed')?'static':'dhcp'
       ip.value=c.ip||c.static_ip||''
@@ -217,6 +224,12 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
     if(km.value!='NONE'){
       var k=pwd.value,len=k.length,hex=/^[0-9a-fA-F]{64}$/.test(k)
       if(!hex&&(len<8||len>63))return '密码需为 8..63 个字符或 64 位十六进制'
+    }
+    var mm=mac.value.trim()
+    if(mm){
+      if(!/^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$/.test(mm))return 'MAC 地址格式应为 XX:XX:XX:XX:XX:XX'
+      if(parseInt(mm.slice(0,2),16)&1)return 'MAC 地址必须是单播地址（首字节最低位为 0）'
+      if(mm.replace(/:/g,'')==='000000000000')return 'MAC 地址不能为全零'
     }
     if(ipMode.value==='static'){
       var sip=ip.value.trim()
@@ -251,6 +264,8 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--mint)}
     var lines=['# R1869Y wifi configuration (edited via Web console)','ssid='+ssid.value.trim()]
     if(km.value!='NONE')lines.push('password='+pwd.value)
     lines.push('key_mgmt='+km.value,'hidden='+(hidden.checked?'1':'0'))
+    var mm=mac.value.trim().toUpperCase()
+    if(mm)lines.push('mac='+mm)
     if(ipMode.value==='static'){
       lines.push('ip_mode=static','ip='+ip.value.trim(),'netmask='+(netmask.value.trim()||'255.255.255.0'))
       if(gateway.value.trim())lines.push('gateway='+gateway.value.trim())

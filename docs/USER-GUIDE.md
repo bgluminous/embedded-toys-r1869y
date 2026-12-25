@@ -32,7 +32,11 @@
 
 状态浮层还显示设备 MAC、网关、BSSID、信道、信号及实时和累计流量。无法连接时，先看 `wifi` 的合并日志，区分无线关联失败与 DHCP 分配失败。未配置网络时仍可扫描。
 
-也可参照 [Wi-Fi 配置模板](../src/plugins/wifi/default.cfg) 编辑 `plugins/wifi.cfg`。无线参数为 `ssid`、`password`、`key_mgmt`、`hidden`。地址参数为 `ip_mode`、`ip`、`netmask`、`gateway`、`dns` 和 `conflict_fallback`。如需手动编辑，先备份配置，保存后重载 `wifi`。
+WiFi 连接使用固定的本机 MAC，重启后不会随机变化。设置页的 **MAC 地址** 留空时，首次运行会生成一个本地管理的固定 MAC 并保存到 `plugins/wifi.mac`；填写 `XX:XX:XX:XX:XX:XX` 格式的单播地址可覆盖它。修改 MAC 后需点击 **保存并重载**，路由器会按新地址重新识别设备。
+
+设备获得 IPv4 后会立即并约每 3 秒发送免费 ARP 公告，同一局域网中的电脑或手机可以通过 WiFi 分配的地址访问控制台。若客户端首次打开页面时 ARP 尚未更新，稍等几秒后重试即可。
+
+也可参照 [Wi-Fi 配置模板](../src/plugins/wifi/default.cfg) 编辑 `plugins/wifi.cfg`。无线参数为 `ssid`、`password`、`key_mgmt`、`hidden`，固定 MAC 参数为 `mac`（留空或省略时使用自动生成的固定地址）。地址参数为 `ip_mode`、`ip`、`netmask`、`gateway`、`dns` 和 `conflict_fallback`。如需手动编辑，先备份配置，保存后重载 `wifi`。
 
 ## 管理插件
 

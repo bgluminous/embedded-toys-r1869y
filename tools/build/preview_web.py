@@ -22,9 +22,9 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"9", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"9", ssh:"1", wifi:"6", frpc:"1", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, frpc:__FRPC_PKG_SIZE__, adb:52029, demo:2048}
-  var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
+  var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":102696,wpa_supplicant:528808,"run.sh":156,"default.cfg":__WIFI_CFG_SIZE__}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
     ["web", "local", 665, "running", 80, true],
     ["ssh", "local", 662, "running", 0, true],
@@ -255,8 +255,8 @@ MOCK_JS = r"""
       var wt = Math.floor((Date.now() - start) / 1000), wrx = 1155931 + wt * 14221, wtx = 84210 + wt * 1837;
       var wst = String(cw.ip_mode || "dhcp").toLowerCase() === "static";
       var wsrc = wst ? "static" : "dhcp";
-      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, ip_mode: "dhcp", ip_source: "", static_ip: "", static_netmask: "", static_gateway: "", static_dns: "", conflict_fallback: false, static_conflict: false, static_fallback_active: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, mac: "88:18:33:22:A9:52", wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "", rx_bytes: 0, tx_bytes: 0, rx_packets: 0, tx_packets: 0 });
-      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, ip_mode: wst ? "static" : "dhcp", ip_source: wsrc, static_ip: cw.ip || "", static_netmask: cw.netmask || "", static_gateway: cw.gateway || "", static_dns: cw.dns || "", conflict_fallback: wst && String(cw.conflict_fallback == null ? "1" : cw.conflict_fallback).toLowerCase() != "0", static_conflict: false, static_fallback_active: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, mac: "88:18:33:22:A9:52", wpa_running: true, udhcpc_running: !wst, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: wst ? (cw.ip || "192.168.123.103") : "192.168.123.103", netmask: wst ? (cw.netmask || "255.255.255.0") : "255.255.255.0", gateway: wst ? (cw.gateway || "") : "192.168.123.1", rx_bytes: wrx, tx_bytes: wtx, rx_packets: 5711 + wt * 20, tx_packets: 620 + wt * 6 });
+      if (!cs) return reply({ ok: true, configured: false, config_ssid: "", config_key_mgmt: "", config_hidden: false, ip_mode: "dhcp", ip_source: "", static_ip: "", static_netmask: "", static_gateway: "", static_dns: "", conflict_fallback: false, static_conflict: false, static_fallback_active: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, mac: cw.mac || "02:11:22:33:44:55", wpa_running: true, udhcpc_running: false, wpa_state: "INACTIVE", ssid: "", bssid: "", freq: 0, wpa_key_mgmt: "", signal: null, ip: "", netmask: "", gateway: "", rx_bytes: 0, tx_bytes: 0, rx_packets: 0, tx_packets: 0 });
+      return reply({ ok: true, configured: true, config_ssid: cs, config_key_mgmt: cw.key_mgmt || "WPA-PSK", config_hidden: false, ip_mode: wst ? "static" : "dhcp", ip_source: wsrc, static_ip: cw.ip || "", static_netmask: cw.netmask || "", static_gateway: cw.gateway || "", static_dns: cw.dns || "", conflict_fallback: wst && String(cw.conflict_fallback == null ? "1" : cw.conflict_fallback).toLowerCase() != "0", static_conflict: false, static_fallback_active: false, iface: "wlan0-vxd", iface_exists: true, iface_up: true, mac: cw.mac || "02:11:22:33:44:55", wpa_running: true, udhcpc_running: !wst, wpa_state: "COMPLETED", ssid: cs, bssid: "a4:a9:30:80:75:96", freq: 2412, wpa_key_mgmt: "WPA2-PSK", signal: -58, ip: wst ? (cw.ip || "192.168.123.103") : "192.168.123.103", netmask: wst ? (cw.netmask || "255.255.255.0") : "255.255.255.0", gateway: wst ? (cw.gateway || "") : "192.168.123.1", rx_bytes: wrx, tx_bytes: wtx, rx_packets: 5711 + wt * 20, tx_packets: 620 + wt * 6 });
     }
     if (u.indexOf("/api/plugin/wifi/api/scan") === 0) {
       var sq = new URLSearchParams(u.split("?")[1] || ""), sa = sq.get("action");
@@ -402,6 +402,7 @@ def main():
     ui = open(ui_path, encoding="utf-8").read()
     panel_path = os.path.join(ROOT, "src", "plugins", "wifi", "panel.js")
     panel = open(panel_path, encoding="utf-8").read()
+    wifi_cfg_path = os.path.join(ROOT, "src", "plugins", "wifi", "default.cfg")
     pkg_path = os.path.join(ROOT, "release", "packages", "wifi.xil")
     pkg_size = os.path.getsize(pkg_path) if os.path.isfile(pkg_path) else 0
     web_pkg_path = os.path.join(ROOT, "release", "packages", "web.xil")
@@ -431,6 +432,7 @@ def main():
             .replace("__WIFI_PANEL_JS__", json.dumps(panel, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__WIFI_UI_SIZE__", str(os.path.getsize(ui_path)))
             .replace("__WIFI_PANEL_SIZE__", str(os.path.getsize(panel_path)))
+            .replace("__WIFI_CFG_SIZE__", str(os.path.getsize(wifi_cfg_path)))
             .replace("__WIFI_PKG_SIZE__", str(pkg_size))
             .replace("__FRPC_UI_HTML__", json.dumps(frpc_ui, ensure_ascii=False).replace("</", "<\\/"))
             .replace("__FRPC_PANEL_JS__", json.dumps(frpc_panel, ensure_ascii=False).replace("</", "<\\/"))

@@ -53,6 +53,7 @@
 /* ------------------------------------------------------------------ */
 static const char *P_CFG = "/tmp/plugins/wifi/wifi.cfg";
 static const char *P_WPACONF = "/tmp/wifi/wpa_supplicant.conf";
+static const char *P_MACFILE = "/mnt/userdata/plugins/wifi.mac";
 static const char *P_IFACE = "wlan0-vxd";
 static const char *P_WIFI_DEV = "/dev/wifi_device";
 static const char *P_LOG = "/tmp/log/plugin-wifi.log";
@@ -67,6 +68,7 @@ static const char *P_RUN = "/tmp/run";
 static const char *P_UI = "/tmp/plugins/wifi/ui.html";
 static const char *P_UI_SOCK = "/tmp/run/plugin-wifi.sock";
 static long POLL_MS = 1500;
+#define GRATUITOUS_ARP_INTERVAL_MS 3000
 static int P_WPA_ARGS_EXTRA = 0; /* reserved */
 
 static volatile sig_atomic_t stop_flag = 0;
@@ -405,6 +407,7 @@ struct wifi_cfg {
     int psk_hex;
     int hidden;
     char key_mgmt[40];
+    char mac[18];            /* normalized custom STA MAC; empty = auto fixed */
     int ip_mode;             /* IP_MODE_DHCP (default) or IP_MODE_STATIC */
     char ip[16];
     char netmask[16];
@@ -419,6 +422,26 @@ static int hexval(int c)
     if (c >= 'a' && c <= 'f') return c - 'a' + 10;
     if (c >= 'A' && c <= 'F') return c - 'A' + 10;
     return -1;
+}
+
+/* Parse strict XX:XX:XX:XX:XX:XX unicast MAC and normalize to upper case. */
+static int parse_mac_text(const char *s, unsigned char mac[6], char *norm, size_t normsz)
+{
+    if (!s || strlen(s) != 17) return -1;
+    int all_zero = 1;
+    for (int i = 0; i < 6; i++) {
+        int hi = hexval((unsigned char)s[i * 3]);
+        int lo = hexval((unsigned char)s[i * 3 + 1]);
+        if (hi < 0 || lo < 0) return -1;
+        if (i < 5 && s[i * 3 + 2] != ':') return -1;
+        mac[i] = (unsigned char)((hi << 4) | lo);
+        if (mac[i]) all_zero = 0;
+    }
+    if ((mac[0] & 0x01) || all_zero) return -1; /* reject multicast/broadcast/zero */
+    if (norm && normsz >= 18)
+        snprintf(norm, normsz, "%02X:%02X:%02X:%02X:%02X:%02X",
+                 mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    return 0;
 }
 
 /* Parse a strict dotted-quad IPv4 address into host byte order. */
@@ -619,6 +642,16 @@ static int parse_cfg(const unsigned char *data, size_t len, struct wifi_cfg *cfg
                      strcasecmp(val, "true") == 0 || strcasecmp(val, "on") == 0)
                 cfg->hidden = 1;
             else { snprintf(err, errsz, "hidden must be 0 or 1"); return -1; }
+        } else if (strcmp(klow, "mac") == 0 || strcmp(klow, "mac_addr") == 0) {
+            if (vl == 0 || strcasecmp(val, "auto") == 0) {
+                cfg->mac[0] = 0;
+            } else {
+                unsigned char tmp[6];
+                if (parse_mac_text(val, tmp, cfg->mac, sizeof(cfg->mac)) != 0) {
+                    snprintf(err, errsz, "invalid mac (expected XX:XX:XX:XX:XX:XX unicast)");
+                    return -1;
+                }
+            }
         } else if (strcmp(klow, "key_mgmt") == 0) {
             if (vl >= sizeof(cfg->key_mgmt)) { snprintf(err, errsz, "key_mgmt too long"); return -1; }
             for (size_t i = 0; i < vl; i++) {
@@ -725,6 +758,7 @@ static int cfg_equal(const struct wifi_cfg *a, const struct wifi_cfg *b)
            a->psk_hex == b->psk_hex &&
            a->hidden == b->hidden &&
            strcmp(a->key_mgmt, b->key_mgmt) == 0 &&
+           strcmp(a->mac, b->mac) == 0 &&
            a->ip_mode == b->ip_mode &&
            strcmp(a->ip, b->ip) == 0 &&
            strcmp(a->netmask, b->netmask) == 0 &&
@@ -952,6 +986,10 @@ static int g_scan_pass = 0;
 static void scan_collect_results(void);
 static int g_have_cfg = 0;
 static struct wifi_cfg g_status_cfg;
+static char g_desired_mac[18];
+static int g_mac_ready = 0;
+static char g_arp_ip[16];
+static long long g_arp_last_ms = 0;
 static pid_t g_wpa_pid = 0;
 static pid_t g_dhc_pid = 0;
 
@@ -1808,6 +1846,88 @@ static int iface_mac_get(unsigned char mac[6])
     return 0;
 }
 
+static int iface_mac_set(const unsigned char mac[6])
+{
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (fd < 0) return -1;
+    struct ifreq ifr;
+    memset(&ifr, 0, sizeof(ifr));
+    snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", P_IFACE);
+    if (ioctl(fd, SIOCGIFFLAGS, &ifr) != 0) {
+        int e = errno;
+        close(fd);
+        errno = e;
+        return -1;
+    }
+    short old_flags = ifr.ifr_flags;
+    int was_up = (old_flags & IFF_UP) ? 1 : 0;
+    if (was_up) {
+        ifr.ifr_flags = (short)(old_flags & ~IFF_UP);
+        if (ioctl(fd, SIOCSIFFLAGS, &ifr) != 0) {
+            int e = errno;
+            close(fd);
+            errno = e;
+            return -1;
+        }
+    }
+    struct ifreq hw;
+    memset(&hw, 0, sizeof(hw));
+    snprintf(hw.ifr_name, sizeof(hw.ifr_name), "%s", P_IFACE);
+    hw.ifr_hwaddr.sa_family = ARPHRD_ETHER;
+    memcpy(hw.ifr_hwaddr.sa_data, mac, 6);
+    int rc = ioctl(fd, SIOCSIFHWADDR, &hw);
+    int e = errno;
+    if (was_up) {
+        memset(&ifr, 0, sizeof(ifr));
+        snprintf(ifr.ifr_name, sizeof(ifr.ifr_name), "%s", P_IFACE);
+        ifr.ifr_flags = old_flags;
+        if (ioctl(fd, SIOCSIFFLAGS, &ifr) != 0 && rc == 0) {
+            rc = -1;
+            e = errno;
+        }
+    }
+    close(fd);
+    if (rc != 0) { errno = e; return -1; }
+    return 0;
+}
+
+static void iface_mac_format(const unsigned char mac[6], char out[18])
+{
+    snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+}
+
+/* Apply the configured fixed MAC once per interface creation, before
+ * wpa_supplicant starts.  Retries are left to interface re-creation so an
+ * active association is never disturbed by an already-running wpa_supplicant. */
+static void ensure_iface_mac(void)
+{
+    if (g_mac_ready || !g_desired_mac[0]) return;
+    g_mac_ready = 1;
+    unsigned char want[6], cur[6];
+    char norm[18], old[18] = "未知", nowmac[18] = "未知";
+    if (parse_mac_text(g_desired_mac, want, norm, sizeof(norm)) != 0) {
+        wlog("invalid fixed WiFi MAC '%s'; keeping driver address", g_desired_mac);
+        return;
+    }
+    if (iface_mac_get(cur) == 0) iface_mac_format(cur, old);
+    if (iface_mac_get(cur) == 0 && memcmp(cur, want, 6) == 0) {
+        wlog("WiFi MAC %s already active", g_desired_mac);
+        return;
+    }
+    if (iface_mac_set(want) != 0) {
+        wlog("failed to set WiFi MAC %s: %s (keeping driver address %s)",
+             g_desired_mac, strerror(errno), old);
+        return;
+    }
+    if (iface_mac_get(cur) != 0 || memcmp(cur, want, 6) != 0) {
+        if (iface_mac_get(cur) == 0) iface_mac_format(cur, nowmac);
+        wlog("WiFi MAC readback mismatch: wanted %s, got %s", g_desired_mac, nowmac);
+        return;
+    }
+    wlog("WiFi MAC fixed: %s -> %s", old, g_desired_mac);
+}
+
 /* True when wpa_supplicant reports the STA link as fully associated. */
 static int wpa_state_is_completed(void)
 {
@@ -2096,6 +2216,138 @@ static int apply_scan_only(void)
     return 0;
 }
 
+static int generate_local_mac(char out[18])
+{
+    unsigned char b[6];
+    int ok = 0;
+    int fd = open("/dev/urandom", O_RDONLY);
+    if (fd >= 0) {
+        size_t got = 0;
+        while (got < sizeof(b)) {
+            ssize_t r = read(fd, b + got, sizeof(b) - got);
+            if (r > 0) got += (size_t)r;
+            else if (r < 0 && errno == EINTR) continue;
+            else break;
+        }
+        if (got == sizeof(b)) ok = 1;
+        close(fd);
+    }
+    if (!ok) {
+        uint64_t x = (uint64_t)now_ms() ^ ((uint64_t)getpid() << 32) ^ (uint64_t)time(NULL);
+        for (size_t i = 0; i < sizeof(b); i++) {
+            x = x * 6364136223846793005ULL + 1442695040888963407ULL;
+            b[i] = (unsigned char)(x >> 56);
+        }
+    }
+    b[0] = (unsigned char)((b[0] & 0xFC) | 0x02); /* locally administered unicast */
+    iface_mac_format(b, out);
+    return 0;
+}
+
+/* Fixed default MAC persisted in userdata; a custom mac= in wifi.cfg overrides it. */
+static int load_or_create_auto_mac(char *out, size_t outsz)
+{
+    unsigned char raw[64];
+    size_t len = 0;
+    if (read_file(P_MACFILE, raw, sizeof(raw) - 1, &len) >= 0) {
+        raw[len] = 0;
+        char *s = (char *)raw;
+        while (*s == ' ' || *s == '\t' || *s == '\r' || *s == '\n') s++;
+        size_t l = strlen(s);
+        while (l > 0 && (s[l - 1] == ' ' || s[l - 1] == '\t' || s[l - 1] == '\r' || s[l - 1] == '\n'))
+            s[--l] = 0;
+        unsigned char tmp[6];
+        char norm[18];
+        if (parse_mac_text(s, tmp, norm, sizeof(norm)) == 0) {
+            snprintf(out, outsz, "%s", norm);
+            return 0;
+        }
+        wlog("ignoring invalid fixed MAC file %s", P_MACFILE);
+    }
+    char mac[18];
+    generate_local_mac(mac);
+    snprintf(out, outsz, "%s", mac);
+    char line[20];
+    int n = snprintf(line, sizeof(line), "%s\n", mac);
+    if (write_atomic(P_MACFILE, line, (size_t)n, 0644) != 0) {
+        wlog("WARN: cannot persist auto fixed WiFi MAC %s to %s: %s",
+             mac, P_MACFILE, strerror(errno));
+    } else {
+        wlog("generated auto fixed WiFi MAC %s saved to %s", mac, P_MACFILE);
+    }
+    return 0;
+}
+
+static int send_gratuitous_arp(const char *ip_str, unsigned short oper)
+{
+    struct in_addr ip;
+    if (!ip_str || inet_pton(AF_INET, ip_str, &ip) != 1 || ip.s_addr == 0) return -1;
+    unsigned char mac[6];
+    if (iface_mac_get(mac) != 0) return -1;
+    unsigned int ifidx = if_nametoindex(P_IFACE);
+    if (!ifidx) { errno = ENODEV; return -1; }
+    int fd = socket(AF_PACKET, SOCK_RAW, htons(ETH_P_ARP));
+    if (fd < 0) return -1;
+    unsigned char frame[14 + sizeof(struct arp_probe_pkt)];
+    memset(frame, 0, sizeof(frame));
+    memset(frame, 0xFF, 6);
+    memcpy(frame + 6, mac, 6);
+    frame[12] = 0x08;
+    frame[13] = 0x06;
+    struct arp_probe_pkt *ap = (struct arp_probe_pkt *)(frame + 14);
+    ap->htype = htons(ARPHRD_ETHER);
+    ap->ptype = htons(ETH_P_IP);
+    ap->hlen = 6;
+    ap->plen = 4;
+    ap->oper = htons(oper);
+    memcpy(ap->sha, mac, 6);
+    memcpy(ap->spa, &ip.s_addr, 4);
+    if (oper == ARPOP_REPLY) memset(ap->tha, 0xFF, 6);
+    memcpy(ap->tpa, &ip.s_addr, 4);
+    struct sockaddr_ll tx;
+    memset(&tx, 0, sizeof(tx));
+    tx.sll_family = AF_PACKET;
+    tx.sll_protocol = htons(ETH_P_ARP);
+    tx.sll_ifindex = (int)ifidx;
+    tx.sll_halen = 6;
+    memset(tx.sll_addr, 0xFF, 6);
+    ssize_t w = sendto(fd, frame, sizeof(frame), 0, (struct sockaddr *)&tx, sizeof(tx));
+    int e = errno;
+    close(fd);
+    if (w < 0) { errno = e; return -1; }
+    return 0;
+}
+
+/* Some AIC8800 firmware builds drop incoming broadcast ARP while the station
+ * is in power save, so LAN clients cannot resolve the device until it speaks
+ * first.  Announce the current IPv4 address periodically (and immediately
+ * after DHCP/static setup) so clients pick up our MAC and can reach webd. */
+static void maybe_send_gratuitous_arp(long long now)
+{
+    char ip[40] = "", mask[40] = "";
+    int up = 0;
+    status_iface_ipv4(ip, sizeof(ip), mask, sizeof(mask), &up);
+    if (!up || !ip[0] || strcmp(ip, "0.0.0.0") == 0) {
+        g_arp_ip[0] = 0;
+        g_arp_last_ms = 0;
+        return;
+    }
+    if (!wpa_state_is_completed()) return;
+    int changed = strcmp(ip, g_arp_ip) != 0;
+    if (!changed && g_arp_last_ms && now - g_arp_last_ms < GRATUITOUS_ARP_INTERVAL_MS)
+        return;
+    int sent = send_gratuitous_arp(ip, ARPOP_REQUEST);
+    if (sent != 0) sent = send_gratuitous_arp(ip, ARPOP_REPLY);
+    if (sent == 0) {
+        if (changed)
+            wlog("WiFi IPv4 %s ready; announcing ARP on %s", ip, P_IFACE);
+    } else if (changed) {
+        wlog("failed to send gratuitous ARP for %s: %s", ip, strerror(errno));
+    }
+    snprintf(g_arp_ip, sizeof(g_arp_ip), "%s", ip);
+    g_arp_last_ms = now;
+}
+
 static int cmd_check(const char *path)
 {
     unsigned char raw[4096];
@@ -2116,10 +2368,11 @@ static int cmd_check(const char *path)
         printf("UNCONFIGURED (%zu bytes)\n", rlen);
         return 2;
     }
-    printf("VALID: ssid='%.*s' key_mgmt=%s psk=%s%s hidden=%d ip_mode=%s",
+    printf("VALID: ssid='%.*s' key_mgmt=%s psk=%s%s hidden=%d mac=%s ip_mode=%s",
            cfg.ssid_len, cfg.ssid, cfg.key_mgmt,
            strcmp(cfg.key_mgmt, "NONE") == 0 ? "none" : (cfg.psk_hex ? "hex" : "passphrase"),
-           "", cfg.hidden, cfg.ip_mode == IP_MODE_STATIC ? "static" : "dhcp");
+           "", cfg.hidden, cfg.mac[0] ? cfg.mac : "auto",
+           cfg.ip_mode == IP_MODE_STATIC ? "static" : "dhcp");
     if (cfg.ip_mode == IP_MODE_STATIC)
         printf(" ip=%s netmask=%s gateway=%s dns='%s' conflict_fallback=%d",
                cfg.ip, cfg.netmask, cfg.gateway, cfg.dns, cfg.conflict_fallback);
@@ -2159,6 +2412,7 @@ static void load_env(void)
     if (pc && *pc) P_CFG = pc;
     env_set("WM_CFG", &P_CFG);
     env_set("WM_WPACONF", &P_WPACONF);
+    env_set("WM_MACFILE", &P_MACFILE);
     env_set("WM_IFACE", &P_IFACE);
     env_set("WM_WIFI_DEV", &P_WIFI_DEV);
     env_set("WM_LOG", &P_LOG);
@@ -2239,6 +2493,13 @@ int main(int argc, char **argv)
         apply_scan_only();
     }
 
+    if (have_cfg && cur_cfg.mac[0]) {
+        snprintf(g_desired_mac, sizeof(g_desired_mac), "%s", cur_cfg.mac);
+        wlog("WiFi MAC source: custom %s", g_desired_mac);
+    } else if (load_or_create_auto_mac(g_desired_mac, sizeof(g_desired_mac)) == 0) {
+        wlog("WiFi MAC source: auto fixed %s", g_desired_mac);
+    }
+
     int ui_fd = ui_listen();
     if (ui_fd >= 0) wlog("ui listening on %s (ui=%s)", P_UI_SOCK, P_UI);
 
@@ -2251,8 +2512,14 @@ int main(int argc, char **argv)
         check_child(&wpa, now);
         check_child(&dhc, now);
         if (!stop_flag) {
-            if (!iface_exists()) wifi_hw_init(0);
+            if (!iface_exists()) {
+                g_mac_ready = 0;
+                g_arp_ip[0] = 0;
+                g_arp_last_ms = 0;
+                wifi_hw_init(0);
+            }
             if (iface_exists()) {
+                ensure_iface_mac();
                 /* Always keep wpa_supplicant alive (even unconfigured) so the
                  * Web UI can scan nearby SSIDs before the first connection. */
                 start_wpa(&wpa, now);
@@ -2287,6 +2554,7 @@ int main(int argc, char **argv)
                     }
                     if (dhcp_needed) start_udhcpc(&dhc, now);
                 }
+                maybe_send_gratuitous_arp(now);
             }
         }
         g_wpa_pid = wpa.pid;
