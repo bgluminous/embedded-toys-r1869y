@@ -210,7 +210,7 @@ int main(void)
     sigprocmask(SIG_BLOCK, &set, NULL);
 
     umask(022);
-    sethostname("r1869y", 6);
+    sethostname("luminous-r1869y", 15);
     setenv("PATH", "/sbin:/bin:/usr/sbin:/usr/bin", 1);
 
     mkdir_p("/proc", 0555);

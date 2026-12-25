@@ -22,7 +22,7 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"7", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"8", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, frpc:__FRPC_PKG_SIZE__, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
@@ -435,7 +435,7 @@ def main():
             .replace("__FRPC_CFG_SIZE__", str(frpc_cfg_size))
             .replace("__FRPC_RUN_SIZE__", str(frpc_run_size))
             .replace("__WEB_PKG_SIZE__", str(web_pkg_size)))
-    html = html.replace("<title>R1869Y 插件管理</title>", "<title>R1869Y 插件管理（离线预览）</title>")
+    html = html.replace("<title>Luminous · R1869Y 管理控制台</title>", "<title>Luminous · R1869Y 管理控制台（离线预览）</title>")
     html = html.replace('<meta charset="utf-8">', '<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'">')
     if js.count('historyData=[]') != 1 or html.count('<script src="/app.js"></script>') != 1:
         raise SystemExit("Preview template is out of sync with web/")

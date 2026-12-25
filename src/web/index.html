@@ -2,12 +2,12 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>R1869Y 插件管理</title>
+<title>Luminous · R1869Y 管理控制台</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="/style.css">
 <header>
   <div class="wrap flex">
-    <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg>R1869Y</strong>
+    <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg><span>R1869Y</span><small class="brand-sig" title="个性化签名">Luminous</small></strong>
     <div class="slot" data-slot="header-left"></div>
     <nav class="flex">
       <a href="#manage" data-i="plugins" aria-current="page">插件管理</a>
@@ -116,7 +116,7 @@
     </div>
   </section>
   <div class="slot" data-slot="page-bottom"></div>
-  <footer class="flex"><div class="slot" data-slot="footer"></div><span id="summary"></span><span id="updated"></span><button id="auto">暂停自动刷新</button></footer>
+  <footer class="flex"><div class="slot" data-slot="footer"></div><span id="signature">by Luminous</span><span id="summary"></span><span id="updated"></span><button id="auto">暂停自动刷新</button></footer>
 </main>
 <dialog id="modal" aria-labelledby="title">
   <h2 class="flex"><span id="title"></span><button data-i="close" id="close" aria-label="关闭"></button></h2>
@@ -125,7 +125,7 @@
 </dialog>
 <div id="login" hidden>
   <form id="loginForm" class="loginbox" autocomplete="off">
-    <strong class="brand">R1869Y 管理控制台</strong>
+    <strong class="brand">R1869Y 管理控制台 <small class="brand-sig">Luminous</small></strong>
     <p>请输入管理密码</p>
     <input id="loginPwd" type="password" maxlength="64" placeholder="管理密码" autocomplete="current-password" aria-label="管理密码">
     <button id="loginBtn" type="submit" class="primary">登录</button>

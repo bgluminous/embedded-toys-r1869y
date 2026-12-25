@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>R1869Y 插件管理（离线预览）</title>
+<title>Luminous · R1869Y 管理控制台（离线预览）</title>
 <link rel="icon" href="data:,">
 <style>
 :root{color-scheme:dark;scrollbar-gutter:stable;--bg:#0d0f11;--panel:#15181b;--line:#2b3034;--muted:#97a1a9;--mint:#5be5b0;--mono:Consolas,monospace}
@@ -29,6 +29,7 @@ h2,strong{color:#f0f4f5}
 header{background:#131518;border-bottom:1px solid var(--line)}
 header .wrap{height:56px;gap:3px}
 .brand{font:700 21px var(--mono);letter-spacing:.4px;gap:10px}
+.brand-sig{font:600 10px/1 var(--mono);letter-spacing:.8px;color:var(--mint);border:1px solid #2b5a49;background:#13241e;border-radius:8px;padding:3px 6px;margin-left:-5px}
 h2>.icon,.brand svg,[aria-current],.running,#live,.start,#auto{color:var(--mint)}
 nav.flex{margin-left:36px;height:100%;gap:6px}
 a{position:relative;padding:0 16px;height:100%;font-weight:500}
@@ -195,6 +196,7 @@ dd{margin:0;text-align:right;overflow-wrap:anywhere}
 #strip{gap:2px;margin:15px}
 #strip span{height:10px;min-width:3px}
 footer{padding:12px 2px;font-size:12px}
+#signature{font:11px var(--mono);letter-spacing:.5px;color:#7f8a91;white-space:nowrap}
 #summary{margin-right:auto}
 #auto{margin-left:9px}
 dialog{width:min(520px,94%);padding:20px 22px;overflow-wrap:anywhere;color:inherit;box-shadow:0 14px 80px #0007}
@@ -232,6 +234,7 @@ dialog textarea{width:100%;min-height:220px;resize:vertical;background:#101214;b
 #login{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:16px;background:#0b0d0fee;backdrop-filter:blur(2px)}
 .loginbox{width:min(360px,100%);padding:22px 22px 18px;border:1px solid #30373c;border-radius:8px;background:#15181b;box-shadow:0 18px 70px #000b;display:flex;flex-direction:column;gap:12px}
 .loginbox .brand{font-size:18px;display:flex;align-items:center;gap:8px}
+.loginbox .brand-sig{font-size:10px;margin-left:0}
 .loginbox p{margin:0;color:var(--muted);font-size:13px}
 .loginbox input{width:100%;height:36px;border:1px solid #363c41;border-radius:4px;background:#101214;padding:0 10px;color:#e6ecef;font:14px var(--mono);outline:none}
 .loginbox input:focus{border-color:var(--mint)}
@@ -389,7 +392,7 @@ dialog{padding:15px}
 </style>
 <header>
   <div class="wrap flex">
-    <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg>R1869Y</strong>
+    <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg><span>R1869Y</span><small class="brand-sig" title="个性化签名">Luminous</small></strong>
     <div class="slot" data-slot="header-left"></div>
     <nav class="flex">
       <a href="#manage" data-i="plugins" aria-current="page">插件管理</a>
@@ -498,7 +501,7 @@ dialog{padding:15px}
     </div>
   </section>
   <div class="slot" data-slot="page-bottom"></div>
-  <footer class="flex"><div class="slot" data-slot="footer"></div><span id="summary"></span><span id="updated"></span><button id="auto">暂停自动刷新</button></footer>
+  <footer class="flex"><div class="slot" data-slot="footer"></div><span id="signature">by Luminous</span><span id="summary"></span><span id="updated"></span><button id="auto">暂停自动刷新</button></footer>
 </main>
 <dialog id="modal" aria-labelledby="title">
   <h2 class="flex"><span id="title"></span><button data-i="close" id="close" aria-label="关闭"></button></h2>
@@ -507,7 +510,7 @@ dialog{padding:15px}
 </dialog>
 <div id="login" hidden>
   <form id="loginForm" class="loginbox" autocomplete="off">
-    <strong class="brand">R1869Y 管理控制台</strong>
+    <strong class="brand">R1869Y 管理控制台 <small class="brand-sig">Luminous</small></strong>
     <p>请输入管理密码</p>
     <input id="loginPwd" type="password" maxlength="64" placeholder="管理密码" autocomplete="current-password" aria-label="管理密码">
     <button id="loginBtn" type="submit" class="primary">登录</button>
@@ -539,7 +542,7 @@ dialog{padding:15px}
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"7", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"8", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
   var pluginSizes = {web:53264, ssh:240653, wifi:490265, frpc:72958, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":9775,"ui.html":20161,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":401,"frpc":112668,"panel.js":7518,"run.sh":71,"ui.html":14529}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [

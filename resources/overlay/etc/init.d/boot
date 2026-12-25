@@ -126,7 +126,7 @@ fi
 [ -e /dev/myioctl ] || mknod /dev/myioctl c 222 0 2>/dev/null
 
 # --- basic system files in /tmp ---
-hostname r1869y
+hostname luminous-r1869y
 : > /tmp/resolv.conf
 : > /tmp/run/udhcpd.leases
 
