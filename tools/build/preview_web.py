@@ -22,7 +22,7 @@ MOCK_JS = r"""
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"8", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"9", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
   var pluginSizes = {web:__WEB_PKG_SIZE__, ssh:240653, wifi:__WIFI_PKG_SIZE__, frpc:__FRPC_PKG_SIZE__, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":__WIFI_PANEL_SIZE__,"ui.html":__WIFI_UI_SIZE__,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":__FRPC_CFG_SIZE__,"frpc":__FRPC_BIN_SIZE__,"panel.js":__FRPC_PANEL_SIZE__,"run.sh":__FRPC_RUN_SIZE__,"ui.html":__FRPC_UI_SIZE__}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
@@ -195,9 +195,15 @@ MOCK_JS = r"""
     if (act === "autostart") {
       var av = p.get("value");
       if (av !== "0" && av !== "1") return reply({ ok: false, error: "invalid autostart value" });
-      x.autostart = av === "1";
+      if (av === "1") {
+        x.autostart = true; x.enabled = true; x.manual_stop = false;
+        if (x.state === "disabled" || x.state === "stopped" || !x.pid) {
+          x.state = "running"; x.pid = ++pid; x.mem_kb = 96; x.procs = 1;
+        }
+        x.has_update = false; x.has_old = false; x.trial = false;
+      } else x.autostart = false;
       logs[id] = (logs[id] || "") + "autostart " + id + " -> " + (x.autostart ? "on" : "off") + " (preview)\n";
-      return reply({ ok: true, id: id, autostart: x.autostart });
+      return reply({ ok: true, id: id, enabled: x.enabled, autostart: x.autostart });
     }
     if (act === "stop") { x.state = "stopped"; x.pid = 0; x.manual_stop = true; x.mem_kb = 0; x.procs = 0; }
     else if (act === "start" || act === "restart" || act === "enable") {
@@ -210,7 +216,7 @@ MOCK_JS = r"""
       if (x.version == "1" && x.id == "ssh") x.version = "2";
       logs[id] = (logs[id] || "") + "reloaded to latest disk version (preview)\n";
       return reply({ ok: true, reloaded: id, version: x.version });
-    } else if (act === "disable") { x.state = "disabled"; x.enabled = false; x.pid = 0; x.manual_stop = true; x.mem_kb = 0; x.procs = 0; }
+    } else if (act === "disable") { x.state = "disabled"; x.enabled = false; x.autostart = false; x.pid = 0; x.manual_stop = true; x.mem_kb = 0; x.procs = 0; }
     else if (act === "uninstall" || act === "remove") {
       plugins = plugins.filter(function (y) { return y !== x; });
       return reply({ ok: true, uninstalled: "local" });

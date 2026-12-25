@@ -21,15 +21,15 @@ small,footer,dt,th,#empty{color:var(--muted)}
 h2,strong{color:#f0f4f5}
 header{background:#131518;border-bottom:1px solid var(--line)}
 header .wrap{height:56px;gap:3px}
-.brand{font:700 21px var(--mono);letter-spacing:.4px;gap:10px}
+.brand{font:700 21px var(--mono);letter-spacing:.4px;gap:10px;flex:none;white-space:nowrap}
 .brand-sig{font:600 10px/1 var(--mono);letter-spacing:.8px;color:var(--mint);border:1px solid #2b5a49;background:#13241e;border-radius:8px;padding:3px 6px;margin-left:-5px}
 h2>.icon,.brand svg,[aria-current],.running,#live,.start,#auto{color:var(--mint)}
-nav.flex{margin-left:36px;height:100%;gap:6px}
-a{position:relative;padding:0 16px;height:100%;font-weight:500}
+nav.flex{margin-left:18px;height:100%;gap:2px;flex:none;white-space:nowrap}
+a{position:relative;padding:0 12px;height:100%;font-weight:500;white-space:nowrap}
 a:after{content:"";position:absolute;inset:auto 9px -1px;height:2px;background:var(--mint);transform:scaleX(0);transition:transform .2s}
 a[aria-current]:after{transform:none}
-#address{margin-left:auto;font:14px var(--mono);color:var(--muted)}
-#conn{margin:0 7px 0 16px;padding-right:17px;border-right:1px solid #373c40}
+#address{margin-left:auto;font:14px var(--mono);color:var(--muted);white-space:nowrap;flex:none}
+#conn{margin:0 7px 0 16px;padding-right:17px;border-right:1px solid #373c40;white-space:nowrap;flex:none}
 #conn:before,.state:before,#live:not(:empty):before{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%}
 #conn:before,#live:before{margin-right:8px}
 .online:before{color:var(--mint);box-shadow:0 0 0 4px #5be5b014}
@@ -291,13 +291,15 @@ input{width:88px}
 .filebar{flex-wrap:wrap;height:auto;padding:10px 11px}
 #fview{max-height:none}
 }
-@media(max-width:820px){
+@media(max-width:940px){
 header .wrap{height:auto;flex-wrap:wrap;padding-top:8px}
 .brand{font-size:19px}
 .brand svg{width:26px}
 nav.flex{order:1;width:100%;margin:3px 0 0;height:42px}
-a{flex:1}
+nav a{flex:1;padding-inline:6px}
 #conn{margin-right:2px;font-size:12px}
+}
+@media(max-width:820px){
 #stats{grid-template-columns:1fr 1fr;margin:12px 0;padding:0}
 #stats>div{padding:11px 14px}
 #stats>div:nth-child(3){border-left:0}

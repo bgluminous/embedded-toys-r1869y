@@ -28,15 +28,15 @@ small,footer,dt,th,#empty{color:var(--muted)}
 h2,strong{color:#f0f4f5}
 header{background:#131518;border-bottom:1px solid var(--line)}
 header .wrap{height:56px;gap:3px}
-.brand{font:700 21px var(--mono);letter-spacing:.4px;gap:10px}
+.brand{font:700 21px var(--mono);letter-spacing:.4px;gap:10px;flex:none;white-space:nowrap}
 .brand-sig{font:600 10px/1 var(--mono);letter-spacing:.8px;color:var(--mint);border:1px solid #2b5a49;background:#13241e;border-radius:8px;padding:3px 6px;margin-left:-5px}
 h2>.icon,.brand svg,[aria-current],.running,#live,.start,#auto{color:var(--mint)}
-nav.flex{margin-left:36px;height:100%;gap:6px}
-a{position:relative;padding:0 16px;height:100%;font-weight:500}
+nav.flex{margin-left:18px;height:100%;gap:2px;flex:none;white-space:nowrap}
+a{position:relative;padding:0 12px;height:100%;font-weight:500;white-space:nowrap}
 a:after{content:"";position:absolute;inset:auto 9px -1px;height:2px;background:var(--mint);transform:scaleX(0);transition:transform .2s}
 a[aria-current]:after{transform:none}
-#address{margin-left:auto;font:14px var(--mono);color:var(--muted)}
-#conn{margin:0 7px 0 16px;padding-right:17px;border-right:1px solid #373c40}
+#address{margin-left:auto;font:14px var(--mono);color:var(--muted);white-space:nowrap;flex:none}
+#conn{margin:0 7px 0 16px;padding-right:17px;border-right:1px solid #373c40;white-space:nowrap;flex:none}
 #conn:before,.state:before,#live:not(:empty):before{content:"";display:inline-block;width:7px;height:7px;background:currentColor;border-radius:50%}
 #conn:before,#live:before{margin-right:8px}
 .online:before{color:var(--mint);box-shadow:0 0 0 4px #5be5b014}
@@ -298,13 +298,15 @@ input{width:88px}
 .filebar{flex-wrap:wrap;height:auto;padding:10px 11px}
 #fview{max-height:none}
 }
-@media(max-width:820px){
+@media(max-width:940px){
 header .wrap{height:auto;flex-wrap:wrap;padding-top:8px}
 .brand{font-size:19px}
 .brand svg{width:26px}
 nav.flex{order:1;width:100%;margin:3px 0 0;height:42px}
-a{flex:1}
+nav a{flex:1;padding-inline:6px}
 #conn{margin-right:2px;font-size:12px}
+}
+@media(max-width:820px){
 #stats{grid-template-columns:1fr 1fr;margin:12px 0;padding:0}
 #stats>div{padding:11px 14px}
 #stats>div:nth-child(3){border-left:0}
@@ -392,7 +394,7 @@ dialog{padding:15px}
 </style>
 <header>
   <div class="wrap flex">
-    <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg><span>R1869Y</span><small class="brand-sig" title="个性化签名">Luminous</small></strong>
+    <strong class="brand flex"><svg viewBox="0 0 32 28" width="30" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#091514" fill="none" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg><span>R1869Y</span></strong>
     <div class="slot" data-slot="header-left"></div>
     <nav class="flex">
       <a href="#manage" data-i="plugins" aria-current="page">插件管理</a>
@@ -542,7 +544,7 @@ dialog{padding:15px}
     adb: ["LIB/libdl.so.0","LIB/libnvram.so","LIB/libpthread.so.0","LIB/libutil.so.0","adbd","run.sh"],
     demo: ["run.sh","data.txt"]
   }
-  var pluginVersions = {web:"8", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
+  var pluginVersions = {web:"9", ssh:"1", wifi:"4", frpc:"1", adb:"2"}
   var pluginSizes = {web:53264, ssh:240653, wifi:490265, frpc:72958, adb:52029, demo:2048}
   var pluginFileSize = {web:{webd:96824,"run.sh":49}, ssh:{dropbear:454440,dropbear_ed25519_host_key:83,"run.sh":133}, wifi:{"panel.js":9775,"ui.html":20161,"wifi-manage":98568,wpa_supplicant:528808,"run.sh":156,"default.cfg":251}, frpc:{"default.cfg":401,"frpc":112668,"panel.js":7518,"run.sh":71,"ui.html":14529}, adb:{adbd:30700,"run.sh":883,"LIB/libnvram.so":2156,"LIB/libdl.so.0":9020,"LIB/libpthread.so.0":54180,"LIB/libutil.so.0":4656}}
   var plugins = [
@@ -715,9 +717,15 @@ dialog{padding:15px}
     if (act === "autostart") {
       var av = p.get("value");
       if (av !== "0" && av !== "1") return reply({ ok: false, error: "invalid autostart value" });
-      x.autostart = av === "1";
+      if (av === "1") {
+        x.autostart = true; x.enabled = true; x.manual_stop = false;
+        if (x.state === "disabled" || x.state === "stopped" || !x.pid) {
+          x.state = "running"; x.pid = ++pid; x.mem_kb = 96; x.procs = 1;
+        }
+        x.has_update = false; x.has_old = false; x.trial = false;
+      } else x.autostart = false;
       logs[id] = (logs[id] || "") + "autostart " + id + " -> " + (x.autostart ? "on" : "off") + " (preview)\n";
-      return reply({ ok: true, id: id, autostart: x.autostart });
+      return reply({ ok: true, id: id, enabled: x.enabled, autostart: x.autostart });
     }
     if (act === "stop") { x.state = "stopped"; x.pid = 0; x.manual_stop = true; x.mem_kb = 0; x.procs = 0; }
     else if (act === "start" || act === "restart" || act === "enable") {
@@ -730,7 +738,7 @@ dialog{padding:15px}
       if (x.version == "1" && x.id == "ssh") x.version = "2";
       logs[id] = (logs[id] || "") + "reloaded to latest disk version (preview)\n";
       return reply({ ok: true, reloaded: id, version: x.version });
-    } else if (act === "disable") { x.state = "disabled"; x.enabled = false; x.pid = 0; x.manual_stop = true; x.mem_kb = 0; x.procs = 0; }
+    } else if (act === "disable") { x.state = "disabled"; x.enabled = false; x.autostart = false; x.pid = 0; x.manual_stop = true; x.mem_kb = 0; x.procs = 0; }
     else if (act === "uninstall" || act === "remove") {
       plugins = plugins.filter(function (y) { return y !== x; });
       return reply({ ok: true, uninstalled: "local" });
@@ -1508,8 +1516,8 @@ $('help').onclick=()=>{
   for(let msg of [
     '插件包与配置统一保存在设备本地 /mnt/userdata/plugins/：<名字>.xil + 同名 <名字>.cfg；通过 Web 上传/更新/设置，USB 只提供 RNDIS + ADB，不再挂载 U 盘。',
     '启用时解包并解压 .xil、把 .cfg 快照到内存；之后改磁盘上的 .xil/.cfg 不影响正在运行的版本，网页显示“磁盘有更新”。',
-    '更新后点击“重载”/“重载到最新版”读取磁盘最新 .xil/.cfg 并重启；5 秒试用或健康检查失败自动回滚。停止仅本次生效；禁用后重新启用会加载最新版。',
-    '自动启动列可点击切换（是/否）：关闭后设备开机、重新启用或异常退出后不会自动拉起；当前正在运行的实例不受影响（重载/更新后仍继续运行），可随时手动“启动”或停止。该设置持久保存在 userdata，并优先于插件包清单 autostart。',
+    '更新后点击“重载”/“重载到最新版”读取磁盘最新 .xil/.cfg 并重启；5 秒试用或健康检查失败自动回滚。停止仅本次生效；禁用后重新启用会加载最新版并立即启动。',
+    '自动启动列与启用列均为滑动开关：开启自动启动会同时启用并启动插件（若插件之前被禁用或停止）；关闭自动启动后，设备开机或异常退出后不会自动拉起，当前运行的实例不受影响，可手动启用/启动或停止；禁用插件会同时关闭自动启动。该设置持久保存在 userdata，并优先于插件包清单 autostart。',
     '.xil 是 R1869Y 专用插件包（XIL1869Y + system=R1869Y；支持 raw DEFLATE 压缩，启用时内存解压），其他项目的 .xil 会被拒绝；最大 2 MiB。清单 cfg=1 表示需要 .cfg，缺失时启用自动生成默认配置；插件 ID 和包名统一使用小写。',
     '插件设置：插件包内带 ui.html 的插件由面板动态显示“插件设置”并加载插件自带的设置界面（界面与扫描等逻辑都在插件里，面板只做通用代理）；其他 cfg=1 插件显示文本配置编辑器。保存后写入本地 .cfg，运行版本不变，点“保存并重载”或“重载”后生效。',
     '插件界面扩展：运行中的本地插件包可在根目录附带 panel.js，面板通过 /api/panel/<id>.js 加载并传入通用 API（api.mount 挂载到 header-left、header-right、plugins-bar、files-bar、page-top、page-bottom、footer 等位置或任意 CSS 选择器，api.style 注入样式，api.on 监听 plugins/view/connection/system 事件，api.openSettings 打开插件设置，并自动清理挂载节点与清理函数）。例如 WiFi 插件在连上 WiFi 后于右上角显示状态图标，悬浮卡片展示 SSID、IP、网关、信号、信道、实时速率与累计流量，点击可直接打开 WiFi 设置；后续插件需要显示信息均沿用同一机制，面板不加入插件专属逻辑。',
@@ -2122,8 +2130,8 @@ function ask(p,cmd){
   popup('确认'+title+'？')
   add(content,'p',{
     stop:'仅本次停止，重启设备后按启动配置执行。',
-    disable:'插件将停止，重启设备后仍禁用。',
-    'autostart-off':'关闭自动启动后，重启设备、重新启用或异常退出后不会自动拉起；当前正在运行的实例不受影响，可随时手动启动或停止。',
+    disable:'插件将停止并关闭自动启动，重启设备后仍禁用。',
+    'autostart-off':'关闭自动启动后，重启设备或异常退出后不会自动拉起；当前正在运行的实例不受影响，可随时手动启用、启动或停止。',
     restart:'重启将短暂中断服务，并使用当前已加载到内存的版本（不读取磁盘更新）。',
     reload:'将从磁盘重新读取插件包（.xil）和配置（.cfg），然后重启插件。加载失败时保留原版本。',
     uninstall:'将停止插件并删除本地 <ID>.xil 与同名 .cfg（或本地插件目录），此操作无法撤销。'

@@ -1394,6 +1394,9 @@ static void state_load(void)
             if (!strcmp(av, "0")) au = 0;
             else if (!strcmp(av, "1")) au = 1;
         }
+        /* A disabled plugin cannot auto-start; normalize legacy disabled
+         * records (id=0 with no autostart override) to autostart off. */
+        if (!en) au = 0;
         struct state_ent *e = state_ensure(id);
         if (!e) continue;
         e->enabled = en;
@@ -3750,7 +3753,9 @@ static void serve_ctl_client(int cfd)
                 if (p->has_old) { rm_rf(p->old_stage); p->has_old = 0; }
             }
             p->enabled = 0;
+            p->autostart = 0;
             state_set(p->id, 0);
+            state_set_autostart(p->id, 0);
             state_save();
             ctl_add("{\"ok\":true}");
         } else if (!strcasecmp(cmd, "ENABLE")) {
@@ -3767,8 +3772,16 @@ static void serve_ctl_client(int cfd)
                 g_reload_id[0] = 0;
                 p = find_plugin(arg);
             }
-            if (p && p->loaded && p->autostart && p->pid == 0) spawn_plugin(p);
-            ctl_add("{\"ok\":true}");
+            /* Manual enable always starts the plugin now (even if
+             * autostart is off); autostart only controls unattended
+             * boot/recovery behavior. */
+            if (!p || !p->loaded) {
+                ctl_add("{\"ok\":false,\"error\":\"plugin not loaded\"}");
+            } else if (p->pid == 0 && spawn_plugin(p) != 0) {
+                ctl_add("{\"ok\":false,\"error\":\"spawn failed\"}");
+            } else {
+                ctl_add("{\"ok\":true}");
+            }
         } else if (!strcasecmp(cmd, "START")) {
             if (!p->loaded) {
                 ctl_add("{\"ok\":false,\"error\":\"plugin not loaded\"}");
@@ -3813,15 +3826,45 @@ static void serve_ctl_client(int cfd)
                 ctl_add("{\"ok\":false,\"error\":\"plugin not found\"}");
             } else {
                 int on = !strcmp(extra, "1");
-                state_set_autostart(p->id, on);
-                state_save();
-                p->autostart = on;
-                if (on && p->loaded && p->enabled && !p->manual_stop && p->pid == 0)
+                if (on) {
+                    /* Turning autostart on also enables and starts the
+                     * plugin now, even if it was disabled/stopped. */
+                    state_set_autostart(p->id, 1);
+                    state_set(p->id, 1);
+                    p->enabled = 1;
+                    p->autostart = 1;
+                    p->manual_stop = 0;
                     p->next_start = 0;
-                logmsg("plugin %s: autostart override set to %d", p->id, on);
-                ctl_add("{\"ok\":true,\"id\":");
-                ctl_add_json_str(p->id);
-                ctl_add(",\"autostart\":%s}", on ? "true" : "false");
+                    p->fails = 0;
+                    state_save();
+                    if (p->has_update) {
+                        snprintf(g_reload_id, sizeof(g_reload_id), "%s", p->id);
+                        g_reload_result = 0;
+                        scan_and_apply();
+                        g_reload_id[0] = 0;
+                        p = find_plugin(arg);
+                    }
+                    int spawn_err = 0;
+                    if (!p) spawn_err = 1;
+                    else if (p->loaded && p->pid == 0 && spawn_plugin(p) != 0)
+                        spawn_err = 1;
+                    logmsg("plugin %s: autostart on (enabled+started=%d)", arg, !spawn_err);
+                    if (spawn_err) {
+                        ctl_add("{\"ok\":false,\"error\":\"spawn failed\"}");
+                    } else {
+                        ctl_add("{\"ok\":true,\"id\":");
+                        ctl_add_json_str(p->id);
+                        ctl_add(",\"enabled\":true,\"autostart\":true}");
+                    }
+                } else {
+                    state_set_autostart(p->id, 0);
+                    p->autostart = 0;
+                    state_save();
+                    logmsg("plugin %s: autostart off", p->id);
+                    ctl_add("{\"ok\":true,\"id\":");
+                    ctl_add_json_str(p->id);
+                    ctl_add(",\"enabled\":%s,\"autostart\":false}", p->enabled ? "true" : "false");
+                }
             }
         }
     } else if (!strcasecmp(cmd, "SCAN") || !strcasecmp(cmd, "UPDATE") ||
