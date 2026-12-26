@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="30" viewBox="0 0 100 30">
+  <title>AI Agent</title>
+  <rect width="100" height="30" rx="5" fill="#60e2b7"/>
+  <path d="m9 10 5 5-5 5m7 0h6" fill="none" stroke="#0c2923" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="29" y="19.5" font-family="Consolas,monospace" font-size="13.5" font-weight="bold" fill="#0c2923">AI AGENT</text>
+</svg>

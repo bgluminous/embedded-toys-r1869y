@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>R1869Y · 控制台预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0d0f11;color:#d5dadf;font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+main{max-width:1152px;margin:auto}
+header,nav,a,b{display:flex;align-items:center}
+header{height:52px;padding:0 2.5%;gap:3%;background:#131619;border-bottom:1px solid #2b3034}
+b{gap:8px;font:600 17px Consolas,monospace;color:#f4f8f8}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+b svg{width:26px;height:24px;color:#60e2b7;stroke:none}
+nav{height:100%;gap:20px}
+a{color:inherit;gap:7px;text-decoration:none}
+nav a{justify-content:center;position:relative;height:100%;padding:0 4px}
+nav a[aria-selected=true],a:hover{color:#60e2b7}
+nav a[aria-selected=true]:after{content:"";position:absolute;bottom:-1px;left:0;right:0;height:2px;background:currentColor}
+a:focus-visible{outline:2px solid #60e2b7;outline-offset:-3px}
+#original{margin-left:auto;color:#b3bec7;font-size:13px}
+#original:hover{color:#60e2b7}
+section{overflow:hidden;aspect-ratio:1152/915}
+img:not([hidden]){display:block;width:100%;height:auto;margin-top:calc(-4.947917% - 1px)}
+@media(max-width:660px){
+  header{justify-content:center;padding:0}
+  b{display:none}
+  #original{width:38px;height:100%;justify-content:center;font-size:0;gap:0}
+  nav{flex:1;gap:0}
+  nav a{flex:1;font-size:13px;gap:5px}
+  svg{width:16px}
+}
+</style>
+<main>
+  <header>
+    <b><svg viewBox="0 0 32 28" aria-hidden="true"><path fill="currentColor" d="M0 0h26l6 6v22H0z"/><path stroke="#0d0f11" stroke-width="2.5" d="m6 8 6 6-6 6m9-1h10"/></svg>R1869Y</b>
+    <nav role="tablist" aria-label="控制台截图">
+      <a href="assets/console.png" role="tab" id="manage" aria-selected="true" aria-controls="screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM3 14h7v7H3zM14 14h7v7h-7zM17.5 2 22 6.5 17.5 11 13 6.5z"/></svg>插件管理</a>
+      <a href="assets/console-monitor.png" role="tab" id="monitor" aria-selected="false" aria-controls="screen" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="15" rx="2"/><path d="M5 10h3l2-4 4 9 2-5h3M12 18v3M8 21h8"/></svg>系统监控</a>
+      <a href="assets/console-files.png" role="tab" id="files" aria-selected="false" aria-controls="screen" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/></svg>文件管理</a>
+    </nav>
+    <a id="original" href="assets/console.png" aria-label="查看原图" target="_blank" rel="noopener">查看原图<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a>
+  </header>
+  <!-- 用可操作的页签代替截图顶部 57 / 1152 的静态导航。 -->
+  <section id="screen" role="tabpanel" aria-labelledby="manage" tabindex="0">
+    <img src="assets/console.png" width="1728" height="1458" alt="插件列表、启动开关、资源趋势和实时日志">
+    <img hidden src="assets/console-monitor.png" width="1728" height="1458" alt="CPU 和内存趋势、资源明细与闪存分区">
+    <img hidden src="assets/console-files.png" width="1728" height="1458" alt="用户存储和目录占用、插件包与配置文件">
+  </section>
+</main>
+<script>
+const tabs = Array.from(document.querySelectorAll('[role=tab]'))
+const panel = document.getElementById('screen')
+const original = document.getElementById('original')
+function select(active) {
+  tabs.forEach((tab, i) => {
+    const on = tab === active
+    tab.setAttribute('aria-selected', String(on))
+    tab.tabIndex = on ? 0 : -1
+    panel.children[i].hidden = !on
+  })
+  panel.setAttribute('aria-labelledby', active.id)
+  original.href = active.href
+}
+for (const tab of tabs) {
+  tab.addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    e.preventDefault()
+    select(tab)
+  })
+  tab.addEventListener('keydown', e => {
+    const i = tabs.indexOf(tab)
+    const n = tabs.length
+    const next = {ArrowLeft:(i+n-1)%n, ArrowRight:(i+1)%n, Home:0, End:n-1, ' ':i}[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    select(tabs[next])
+    tabs[next].focus({preventScroll:true})
+  })
+}
+select(tabs.find(tab => '#' + tab.id === location.hash) || tabs[0])
+</script>
+</html>

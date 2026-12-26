@@ -5,18 +5,46 @@
 # ![R1869Y v10 · ZX297520V3 · 8 MiB SPI NOR · Linux](docs/assets/r1869y.svg)
 
 <p align="center">
-  <a href="#固件下载"><strong>固件下载</strong></a> ·
-  <a href="#首次刷机"><strong>首次刷机</strong></a> ·
-  <a href="#插件下载"><strong>插件下载</strong></a> ·
-  <a href="#快速上手"><strong>快速上手</strong></a> ·
-  <a href="#项目文档"><strong>项目文档</strong></a>
+  <a href="#固件下载"><strong>固件下载</strong></a>&thinsp;·&thinsp;<a href="#首次刷机"><strong>首次刷机</strong></a>&thinsp;·&thinsp;<a href="#插件下载"><strong>插件下载</strong></a>&thinsp;·&thinsp;<a href="#快速上手"><strong>快速上手</strong></a>&thinsp;·&thinsp;<a href="#项目文档"><strong>文档</strong></a>
 </p>
 
 **R1869Y 随身 WiFi 的轻量级 Linux 固件。** 用 USB 连接电脑，即可在浏览器中配置 Wi-Fi、管理插件、查看资源占用和实时日志。系统无法启动时，可通过独立的 Web Failsafe 备份和恢复闪存。
 
-![Web 控制台的插件列表、内存与存储占用、资源趋势和实时日志](docs/assets/console.png)
+<p align="center">
+  <a href="#flash-prompt"><img src="docs/assets/agent-flash.svg" width="50%" alt="AI 刷机引导 · 查看提示词"></a><a href="#plugin-prompt"><img src="docs/assets/agent-plugin.svg" width="50%" alt="AI 插件开发 · 查看提示词"></a>
+</p>
 
-[离线体验控制台](docs/plugin-web-preview.html) · 下载 HTML 后用浏览器打开。截图使用模拟数据，包含可选的 FRPC 插件。
+<p align="center">
+  <a href="#console-manage"><strong>插件管理</strong></a>　·　
+  <a href="#console-monitor"><strong>系统监控</strong></a>　·　
+  <a href="#console-files"><strong>文件管理</strong></a>
+</p>
+
+<details name="console-view" open>
+<summary><strong>插件管理</strong> · 运行状态、自动启动与实时日志</summary>
+
+<a name="console-manage"></a>
+![插件管理界面，显示插件列表、启用状态、资源趋势和实时日志](docs/assets/console.png)
+
+</details>
+
+<details name="console-view">
+<summary><strong>系统监控</strong> · 资源趋势、内存明细与闪存分区</summary>
+
+<a name="console-monitor"></a>
+![系统监控界面，显示 CPU 和内存曲线、插件内存用量及六个闪存分区](docs/assets/console-monitor.png)
+
+</details>
+
+<details name="console-view">
+<summary><strong>文件管理</strong> · 目录占用、文件上传与下载</summary>
+
+<a name="console-files"></a>
+![文件管理界面，显示用户存储、当前目录占用、插件包和配置文件](docs/assets/console-files.png)
+
+</details>
+
+[查看图集](docs/console.html) · [离线体验控制台](docs/plugin-web-preview.html) · 下载仓库后用浏览器打开。截图使用模拟数据，包含可选的 FRPC 插件和示例文件。
 
 ## 固件下载
 
@@ -55,19 +83,22 @@
 > 原厂 zloader 没有 v10 的 8 秒 USB 启动窗口：`boot_to_bootloader.py --host` 依赖已运行 v10 的 SSH，单独运行 `boot_to_bootloader.py --wait-only` 也不会让原厂设备进入 BootLoader。首次必须通过硬件短接触发 BootROM `19D2:0256`：拆机短接 XM25QU64C 的 **pin2（DO/IO1）与 GND**。无法确认引脚或操作条件时请停止操作。
 
 <details>
-<summary><strong>让 AI Agent 引导刷机</strong> · 展开复制提示词</summary>
+<summary><img src="docs/assets/ai-agent.svg" alt="AI Agent" width="100" height="30" align="absmiddle">　<strong>刷机引导</strong> · 展开复制提示词</summary>
 
-在项目根目录启动 Agent，将下面的提示词整段复制给它。
+<a name="flash-prompt"></a>
+在项目根目录启动 Agent，复制下面的完整代码块。也可以直接告诉它「请按 README 里的刷机提示词，一步步带我刷机」。
 
-```text
+```plaintext
 请用中文引导我给 R1869Y 刷入 v10 固件。
 GitHub 项目 bgluminous/embedded-toys-r1869y
-先读本地同一版本的 README.md 和
+先读本地同一版本的 AGENTS.md、README.md 和
 tools/flash/README.md。若无法读取，
 请让我提供文档，不要猜测命令或引脚。
 
 每次只给一步，说明操作和成功标志。
 等我反馈再继续，不要索取密码或备份文件。
+切换 USB 模式、RAM 实测或更改设备状态前，
+先说明影响，用 question 逐次取得明确确认。
 
 1. 先说明刷入后原有 4G 功能将无法使用，
    整片刷写会清空所有数据。确认我接受后，
@@ -148,6 +179,55 @@ tools/flash/README.md。若无法读取，
 [插件 SHA-256](https://raw.githubusercontent.com/bgluminous/embedded-toys-r1869y/main/release/packages/checksums.txt) · [插件目录](release/packages/) · [安装与配置](docs/USER-GUIDE.md#管理插件)
 
 > 下载直链指向 GitHub 的 `main` 分支。请用同一版本的清单核对文件大小和 SHA-256。使用本地副本时，清单就在各下载目录中。
+
+<details>
+<summary><img src="docs/assets/ai-agent.svg" alt="AI Agent" width="100" height="30" align="absmiddle">　<strong>插件开发</strong> · 展开复制提示词</summary>
+
+<a name="plugin-prompt"></a>
+在项目根目录启动 Agent，复制下面的完整代码块。可以在末尾补充需求，例如「每分钟采集一次可用内存，在控制台显示最近 10 条记录，重启后清空」。
+
+```plaintext
+请用中文协助我为 R1869Y v10 开发 .xil 插件。
+GitHub 项目 bgluminous/embedded-toys-r1869y
+先读 AGENTS.md、docs/XIL-PACKAGE-FORMAT.md
+和 tools/build/README.md，再从 src/plugins/
+中选一个功能相近的插件作为参考。
+
+如果我还没描述需求，先问我想解决什么问题、
+怎样算完成。已有信息不用重复问。
+
+1. 确认是新建还是修改插件，明确插件 ID、
+   启动方式、配置项和是否需要控制台界面。
+   只追问影响实现的细节，随后简述方案并动手。
+
+2. 在 src/plugins/<id>/ 下实现插件。
+   保持 ID、目录名和包名一致，准备 PLUGIN.CFG
+   和前台运行的入口脚本。更新已有插件时，
+   保留用户配置，递增版本并更新相关文件摘要。
+
+3. 复用设备现有工具，减少内存占用和轮询。
+   编译原生程序时沿用项目的 ARM 工具链。
+   按需提供 default.cfg、ui.html、panel.js。
+   有配置时读取 $PLUGIN_CFG。临时文件放在
+   $PLUGIN_CACHE，缓存上限为 128 KiB。
+
+4. 用 tools/xil_pack.py 执行 pack，
+   在 build/ 下生成 <id>.xil，再执行
+   verify 和 inspect，检查清单和文件。
+   包内最多 64 个文件，包大小和解压后的负载
+   各不超过 2 MiB。不要覆盖 release/ 的产物。
+
+5. 在电脑上测试正常流程、缺失配置和异常输入。
+   交付源码、包路径、版本、大小和 SHA-256，
+   说明安装、配置、重载、查看日志和回退方法。
+   列明已验证的结果和仍需实机确认的项目。
+
+默认只做本地开发和离线验证。RAM 实测、安装、
+热更新、重启等设备操作前，先说明每一步的影响，
+用 question 逐次取得我的明确确认。不要推送。
+```
+
+</details>
 
 ## 快速上手
 

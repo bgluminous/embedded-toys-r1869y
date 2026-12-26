@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 448 108" width="448" height="108" font-family="Segoe UI, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+  <title>AI 刷机引导 · 查看提示词</title>
+  <style>.compact{display:none}@media(max-width:320px){.wide{display:none}.compact{display:inline}}</style>
+  <defs>
+    <g id="icon" stroke="#63e6b9" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="-16" y="-16" width="32" height="32" rx="4"/>
+      <path d="M-9-21v5m9-5v5m9-5v5M-9 16v5m9-5v5m9-5v5M-21-9h5m-5 9h5m-5 9h5M16-9h5m-5 9h5m-5 9h5"/>
+      <path d="M0-10V4m-6-6 6 6 6-6M-8 9H8"/>
+    </g>
+    <path id="go" d="M-6-6 6 6M-5 6H6V-5" stroke="#62e7b8" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </defs>
+  <rect x="1" y="1" width="438" height="106" rx="9" fill="#102023" stroke="#365653" stroke-width="2"/>
+  <g class="wide">
+    <path d="M238 1h12l20 20h54l20-20m-75 0 11 11h38l11-11m-75 106 20-20h102l20 20m-125 0 11-11h88l11 11" fill="none" stroke="#28504c" stroke-width="1.3" opacity=".56"/>
+    <rect x="21" y="22" width="64" height="64" rx="9" fill="#173832" stroke="#30695a"/>
+    <use xlink:href="#icon" x="53" y="54"/>
+    <text x="104" y="47" font-size="23" font-weight="bold" fill="#f0f8f6">AI 刷机引导</text>
+    <text x="104" y="75" font-size="14.5" fill="#abc4c1">核对设备 · 备份 · 刷写 · 验证</text>
+    <rect x="333" y="37" width="86" height="34" rx="6" fill="#17382f" stroke="#3f8a73"/>
+    <text x="345" y="59" font-size="14" fill="#75e8c0" font-weight="600">提示词</text>
+    <use xlink:href="#go" x="402" y="54"/>
+  </g>
+  <g class="compact">
+    <use xlink:href="#icon" transform="translate(58 54) scale(1.25)"/>
+    <text x="114" y="68" font-size="38" font-weight="bold" fill="#f0f8f6">AI 刷机引导</text>
+    <use xlink:href="#go" transform="translate(389 54) scale(2.2)"/>
+  </g>
+</svg>
